@@ -7,7 +7,7 @@ dates.
 
 ## Current Release
 
-Zuno has stable public `0.1` packages:
+Zuno has stable public packages:
 
 - `@ottoai/zuno`
 - `@ottoai/zuno-oauth`

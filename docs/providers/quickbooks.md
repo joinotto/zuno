@@ -30,7 +30,7 @@ The provider supports:
 - General Ledger
 - grouped reports
 
-The provider does not implement QuickBooks webhooks in version `0.1`.
+The provider does not implement QuickBooks webhooks in version `0.2`.
 
 ## Token Handling
 

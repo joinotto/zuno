@@ -2,7 +2,7 @@
 
 ## Status
 
-This reference covers the stable `0.1` API. Semantic Versioning controls public API changes.
+This reference covers the current stable API. Semantic Versioning controls public API changes.
 
 ## `@ottoai/zuno`
 

@@ -114,8 +114,8 @@ The maintainers approved these decisions:
 1. Use the Apache License 2.0.
 2. Use the `@ottoai` npm scope.
 3. Publish only the clean Zuno repository history.
-4. Support Node.js 22.18.0 or later for the `0.1` release line.
-5. Maintain QuickBooks `0.1` as a stable API with the `community` support level.
+4. Support Node.js 22.18.0 or later for the `0.1` and `0.2` release lines.
+5. Maintain QuickBooks `0.2` as a stable API with the `community` support level.
 6. Send private security reports to `security@joinotto.com`.
 7. Use the `ottoai` npm organization for package ownership.
 
