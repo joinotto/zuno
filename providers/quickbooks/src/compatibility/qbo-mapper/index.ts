@@ -266,7 +266,6 @@ function nativeLegs(input: {
   debitAccountId?: string | undefined
   lines?: AccountingTransaction['lineitems'] | undefined
   memo?: string | undefined
-  reference?: string | undefined
   transaction: Record<string, any>
   type: string
 }): AccountingTransaction[] {
@@ -294,7 +293,7 @@ function nativeLegs(input: {
       transaction.CustomerMemo?.value ??
       transaction.DocNumber,
     raw: transaction,
-    reference: input.reference,
+    reference: transaction.DocNumber,
     status: 'POSTED' as const,
     transactionAt: date(transaction.TxnDate),
     type: input.type,
@@ -365,7 +364,7 @@ export function mapNativeTransaction(
     case 'CreditCardPayment':
       return nativeLegs({
         creditAccountId: refId(transaction.BankAccountRef),
-        debitAccountId: refId(transaction.CCAccountRef),
+        debitAccountId: refId(transaction.CreditCardAccountRef),
         transaction,
         type: 'Credit Card Payment',
       })
@@ -445,7 +444,6 @@ export function mapNativeTransaction(
         creditAccountId: nativeLineAccountId(creditLine ?? {}, itemAccounts, 'income'),
         debitAccountId,
         memo: debitLine?.Description ?? creditLine?.Description ?? transaction.PrivateNote,
-        reference: transaction.DocNumber,
         transaction,
         type: 'Journal Entry',
       })
@@ -616,6 +614,7 @@ export function mapTransactionReport(
           ]
         : [],
       memo: memo?.value,
+      reference: number?.value || undefined,
       raw: { columns: values, reportRow: row },
       status: 'POSTED' as const,
       totalAmount: absoluteAmount,

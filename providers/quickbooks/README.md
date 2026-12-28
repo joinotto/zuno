@@ -72,11 +72,11 @@ const accounting = new QuickBooksAccountingClient(provider)
 
 const accounts = await accounting.listAccounts()
 const transactions = await accounting.listTransactions({
-  endLt: '2026-12-31',
+  endLt: '2027-01-01',
   startGte: '2026-01-01',
 })
 const profitAndLoss = await accounting.listProfitLoss({
-  endLt: '2026-12-31',
+  endLt: '2027-01-01',
   startGte: '2026-01-01',
 })
 ```
@@ -92,9 +92,13 @@ The compatibility entry point supplies these operations:
 - balance sheet
 - cash flow
 - trial balance
+- General Ledger
 - grouped reports
 
-Report rows include QuickBooks transaction IDs when the General Ledger report supplies them.
+`startGte` is inclusive. `endLt` is exclusive.
+
+Set `includeTransactionIds` to add General Ledger transaction IDs to profit and loss and cash flow
+rows. The option also reads the full General Ledger.
 
 ## Application Responsibilities
 

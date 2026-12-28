@@ -3,6 +3,7 @@
 import { ProviderApiError, ValidationError } from '@ottoai/zuno'
 import { describe, expect, it } from 'vitest'
 import { QuickBooksClient } from '../src/client.js'
+import type { QuickBooksAccountingClientOptions } from '../src/compatibility/client.js'
 import {
   collectDeletedTransactionIds,
   QuickBooksAccountingClient,
@@ -86,7 +87,7 @@ describe('QuickBooksAccountingClient', () => {
   it('returns all report families and grouped provider reports', async () => {
     const accounting = createAccountingClient([])
     const range = {
-      endLt: '2026-12-31',
+      endLt: '2027-01-01',
       startGte: '2026-01-01',
     }
 
@@ -339,7 +340,216 @@ describe('QuickBooksAccountingClient', () => {
       accounting.listTransactions({ order: 'desc', sort: 'transaction_at' }),
     ).resolves.toHaveLength(2)
   })
+
+  it('ends every report on the day before endLt', async () => {
+    const requests: Request[] = []
+    const accounting = createAccountingClient(requests)
+    const range = { endLt: '2024-03-01T00:00:00.000Z', startGte: '2024-02-01T00:00:00.000Z' }
+
+    await accounting.listProfitLoss(range)
+    await accounting.listBalanceSheet(range)
+    await accounting.listCashFlow(range)
+    await accounting.listTrialBalance(range)
+
+    // One request each: profit and loss and cash flow do not read the ledger.
+    expect(reportRequests(requests)).toEqual([
+      ['ProfitAndLoss', '2024-02-01', '2024-02-29'],
+      ['BalanceSheet', '2024-02-01', '2024-02-29'],
+      ['CashFlow', '2024-02-01', '2024-02-29'],
+      ['TrialBalance', '2024-02-01', '2024-02-29'],
+    ])
+    await expect(
+      accounting.listProfitLoss({ endLt: '2026-01-01', startGte: '2026-01-01' }),
+    ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it('reads the ledger for report transaction IDs only on request', async () => {
+    const requests: Request[] = []
+    await createAccountingClient(requests).listProfitLoss({
+      endLt: '2027-01-01',
+      includeTransactionIds: true,
+      startGte: '2026-01-01',
+    })
+
+    expect(reportRequests(requests)).toEqual([
+      ['ProfitAndLoss', '2026-01-01', '2026-12-31'],
+      ['GeneralLedger', '2026-01-01', '2026-12-31'],
+    ])
+  })
+
+  it('maps credit card payments and document numbers', async () => {
+    const requests: Request[] = []
+    const accounting = createAccountingClient(requests, undefined, {
+      CreditCardPayment: [
+        {
+          Amount: 20,
+          BankAccountRef: { value: 'bank-1' },
+          CreditCardAccountRef: { value: 'card-1' },
+          DocNumber: 'PAY-7',
+          Id: 'card-payment-1',
+          TxnDate: '2026-10-02',
+        },
+      ],
+      Purchase: [],
+    })
+    const transactions = await accounting.listTransactions({
+      endLt: '2026-11-01',
+      startGte: '2026-10-01',
+    })
+    const legs = (type: string) =>
+      transactions
+        .filter((transaction) => transaction.type === type)
+        .map(({ accountId, reference, totalAmount }) => [accountId, totalAmount, reference])
+
+    expect(legs('Credit Card Payment')).toEqual([
+      ['bank-1', -20, 'PAY-7'],
+      ['card-1', 20, 'PAY-7'],
+    ])
+    // Rebuilt from the General Ledger, which has the number in its Num column.
+    expect(legs('Expense').map(([, , reference]) => reference)).toEqual(['1', '1'])
+
+    const ledger = requests.map((request) => new URL(request.url)).find(isLedger)
+    expect(ledger?.searchParams.get('accounting_method')).toBe('Accrual')
+  })
+
+  it('pages an entity with its configured size', async () => {
+    const deposits = Array.from({ length: 5 }, (_, index) => ({ Id: String(index + 1) }))
+    const pages: string[] = []
+    const accounting = createAccountingClient(
+      [],
+      undefined,
+      {},
+      (request) => {
+        const query = new URL(request.url).searchParams.get('query') ?? ''
+        const page = /FROM Deposit .*STARTPOSITION (\d+) MAXRESULTS (\d+)$/u.exec(query)
+
+        if (!page) {
+          return undefined
+        }
+
+        pages.push(page.slice(1).join('+'))
+        const start = Number(page[1]) - 1
+        return Response.json({
+          QueryResponse: { Deposit: deposits.slice(start, start + Number(page[2])) },
+        })
+      },
+      { pageSizes: { Deposit: 2 } },
+    )
+
+    await accounting.listTransactions({ endLt: '2026-11-01', startGte: '2026-10-01' })
+    expect(pages).toEqual(['1+2', '3+2', '5+2'])
+
+    for (const size of [0, 1.5, 1_001]) {
+      expect(() =>
+        createAccountingClient([], undefined, {}, undefined, { pageSizes: { Deposit: size } }),
+      ).toThrow(ValidationError)
+    }
+  })
+
+  it('splits a General Ledger that QuickBooks cut off', async () => {
+    const requests: Request[] = []
+    const accounting = createAccountingClient(requests, undefined, {}, (request) => {
+      const { searchParams } = new URL(request.url)
+      const start = searchParams.get('start_date') ?? ''
+      const end = searchParams.get('end_date') ?? ''
+      return Response.json(ledger(start === end ? [[start]] : [['kept?'], [cutOffMessage]]))
+    })
+    const report = await accounting.getGeneralLedger({
+      accountingMethod: 'Cash',
+      columns: ['tx_date', 'account_name'],
+      endLt: '2026-01-05',
+      startGte: '2026-01-01',
+    })
+
+    // Every day once and in order, without the rows of the incomplete reports.
+    expect((report.Rows as { Row: LedgerRow[] }).Row.map((row) => row.ColData[0]?.value)).toEqual([
+      '2026-01-01',
+      '2026-01-02',
+      '2026-01-03',
+      '2026-01-04',
+    ])
+    expect(reportRequests(requests)).toHaveLength(7)
+    for (const request of requests) {
+      const { searchParams } = new URL(request.url)
+      expect(searchParams.get('accounting_method')).toBe('Cash')
+      expect(searchParams.get('columns')).toBe('tx_date,account_name')
+    }
+  })
+
+  it('splits a ledger at the cell limit and uses the report dates when none are given', async () => {
+    const requests: Request[] = []
+    const accounting = createAccountingClient(requests, undefined, {}, (request) =>
+      isLedger(new URL(request.url))
+        ? Response.json(
+            requests.filter(({ url }) => isLedger(new URL(url))).length === 1
+              ? ledger(Array.from({ length: 40_000 }, () => Array<string>(10).fill('')))
+              : ledger([['row']]),
+          )
+        : undefined,
+    )
+    await accounting.listTransactions()
+
+    expect(reportRequests(requests)).toEqual([
+      ['GeneralLedger', null, null],
+      ['GeneralLedger', '2026-01-01', '2026-01-02'],
+      ['GeneralLedger', '2026-01-03', '2026-01-04'],
+    ])
+  })
+
+  it('rejects a ledger that it cannot read completely', async () => {
+    const oneDay = createAccountingClient([], undefined, {}, () =>
+      Response.json(ledger([[cutOffMessage]])),
+    )
+    await expect(
+      oneDay.getGeneralLedger({ endLt: '2026-01-02', startGte: '2026-01-01' }),
+    ).rejects.toBeInstanceOf(ProviderApiError)
+
+    let calls = 0
+    const changed = createAccountingClient([], undefined, {}, () => {
+      calls += 1
+      return Response.json(
+        calls === 1 ? ledger([[cutOffMessage]]) : ledger([['row']], { Currency: 'CAD' }),
+      )
+    })
+    await expect(
+      changed.getGeneralLedger({ endLt: '2026-01-05', startGte: '2026-01-01' }),
+    ).rejects.toThrow('changed')
+  })
 })
+
+const cutOffMessage = 'Unable to display more data. Please reduce the date range.'
+
+interface LedgerRow {
+  ColData: { value: string }[]
+}
+
+function ledger(rows: string[][], header: Record<string, string> = {}) {
+  return {
+    Columns: { Column: [{ ColTitle: 'Date' }] },
+    Header: {
+      Currency: 'USD',
+      EndPeriod: '2026-01-04',
+      StartPeriod: '2026-01-01',
+      ...header,
+    },
+    Rows: { Row: rows.map((cells) => ({ ColData: cells.map((value) => ({ value })) })) },
+  }
+}
+
+function isLedger(url: URL): boolean {
+  return url.pathname.endsWith('/reports/GeneralLedger')
+}
+
+function reportRequests(requests: Request[]) {
+  return requests
+    .map((request) => new URL(request.url))
+    .filter((url) => url.pathname.includes('/reports/'))
+    .map((url) => [
+      url.pathname.split('/').at(-1),
+      url.searchParams.get('start_date'),
+      url.searchParams.get('end_date'),
+    ])
+}
 
 function createAccountingClient(
   requests: Request[],
@@ -349,6 +559,7 @@ function createAccountingClient(
   },
   queryOverrides: Record<string, Record<string, unknown>[]> = {},
   responseOverride?: (request: Request) => Response | undefined,
+  options: QuickBooksAccountingClientOptions = {},
 ): QuickBooksAccountingClient {
   const queryData: Record<string, Record<string, unknown>[]> = {
     Account: [
@@ -433,7 +644,9 @@ function createAccountingClient(
         const rows = queryData[entity] ?? []
         const id = /Id = '([^']+)'/u.exec(statement)?.[1]
         const filtered = id ? rows.filter((row) => scalarString(row.Id) === id) : rows
-        return Response.json({ QueryResponse: { [entity]: filtered } })
+        // QuickBooks names this entity differently in its response.
+        const key = entity === 'CreditCardPayment' ? 'CreditCardPaymentTxn' : entity
+        return Response.json({ QueryResponse: { [key]: filtered } })
       }
 
       if (url.pathname.endsWith('/vendor') && request.method === 'POST') {
@@ -484,6 +697,7 @@ function createAccountingClient(
   return new QuickBooksAccountingClient(client, {
     ...(logger === undefined ? {} : { logger }),
     transactionQueryConcurrency: 4,
+    ...options,
   })
 }
 

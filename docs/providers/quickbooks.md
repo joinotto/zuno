@@ -27,6 +27,7 @@ The provider supports:
 - balance sheet
 - cash flow
 - trial balance
+- General Ledger
 - grouped reports
 
 The provider does not implement QuickBooks webhooks in version `0.1`.
@@ -66,13 +67,42 @@ The compatibility mapper:
 - maps customers and suppliers
 - reconciles transaction direction
 - keeps source payloads in `raw`
+- keeps the QuickBooks document number in `reference`
+
+The client reads the General Ledger with the accrual method. The accrual method includes unpaid
+invoices and bills.
+
+QuickBooks returns at most 1,000 entities for each query. Set `pageSizes` to request smaller pages
+for one entity:
+
+```ts
+const accounting = new QuickBooksAccountingClient(provider, {
+  pageSizes: { Deposit: 100 },
+})
+```
 
 ## Reports
 
 The report mapper preserves report sections even when an amount is zero. This behavior keeps cost of
 goods sold, utilities, investing, and other valid sections.
 
-When available, the mapper adds General Ledger transaction IDs to report rows.
+Set `includeTransactionIds` to add General Ledger transaction IDs to profit and loss and cash flow
+rows. The option also reads the full General Ledger.
+
+## General Ledger
+
+`getGeneralLedger` returns the provider-native report. It accepts:
+
+- `startGte` and `endLt`
+- `accountingMethod` as `Accrual` or `Cash`
+- `columns` as a list of QuickBooks column types
+
+QuickBooks stops a report near 400,000 cells. The client then reads shorter date ranges and joins
+the rows. The client rejects the request when one day exceeds the limit.
+
+Read the
+[General Ledger reference](https://developer.intuit.com/app/developer/qbo/docs/api/accounting/report-entities/generalledger)
+for the supported column types.
 
 ## Support
 

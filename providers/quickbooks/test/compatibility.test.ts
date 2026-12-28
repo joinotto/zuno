@@ -406,7 +406,7 @@ describe('QuickBooks compatibility mapping', () => {
   it('maps credit card payments, credits, and journal entries', () => {
     const payment = mapNativeTransaction('CreditCardPayment', {
       BankAccountRef: { value: 'bank-1' },
-      CCAccountRef: { value: 'card-1' },
+      CreditCardAccountRef: { value: 'card-1' },
       Id: 'payment-1',
       TotalAmt: 50,
     })

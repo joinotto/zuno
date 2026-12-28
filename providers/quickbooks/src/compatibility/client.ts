@@ -2,6 +2,7 @@
 
 import { ProviderApiError, ValidationError } from '@ottoai/zuno'
 import type { QuickBooksClient } from '../client.js'
+import { readGeneralLedger } from './general-ledger.js'
 import {
   contactToQuickBooks,
   decodeContactId,
@@ -22,12 +23,14 @@ import type {
   AccountingTransaction,
   CategoryQueryParams,
   ContactQueryParams,
+  GeneralLedgerQueryParams,
   ReportQueryParams,
   ReportSummarizeBy,
   TransactionQueryParams,
 } from './types.js'
 
-const defaultPageSize = 1_000
+// QuickBooks returns at most 1,000 entities per query.
+const maxPageSize = 1_000
 const defaultTransactionQueryConcurrency = 2
 const transactionEntities = [
   'Purchase',
@@ -44,6 +47,10 @@ const transactionEntities = [
   'CreditMemo',
   'JournalEntry',
 ] as const
+/** Entities that QuickBooks returns under a different name than it queries. */
+const responseKeys: Readonly<Record<string, string>> = {
+  CreditCardPayment: 'CreditCardPaymentTxn',
+}
 
 export interface QuickBooksAccountingLogger {
   error?: (context: unknown, message: string) => void
@@ -52,17 +59,34 @@ export interface QuickBooksAccountingLogger {
 
 export interface QuickBooksAccountingClientOptions {
   logger?: QuickBooksAccountingLogger
+  /**
+   * Entities to request per page, by QuickBooks entity name. The default and the
+   * QuickBooks maximum are 1,000. Use a smaller page for entities with many lines.
+   */
+  pageSizes?: Readonly<Record<string, number>>
   transactionQueryConcurrency?: number
 }
 
 export class QuickBooksAccountingClient {
   readonly #client: QuickBooksClient
   readonly #logger: QuickBooksAccountingLogger
+  readonly #pageSizes: Readonly<Record<string, number>>
   readonly #transactionQueryConcurrency: number
 
   constructor(client: QuickBooksClient, options: QuickBooksAccountingClientOptions = {}) {
     this.#client = client
     this.#logger = options.logger ?? {}
+    this.#pageSizes = options.pageSizes ?? {}
+
+    for (const [entity, size] of Object.entries(this.#pageSizes)) {
+      if (!Number.isInteger(size) || size < 1 || size > maxPageSize) {
+        throw new ValidationError(`The ${entity} page size must be from 1 to ${maxPageSize}.`, {
+          operation: 'accounting.create',
+          provider: 'quickbooks',
+        })
+      }
+    }
+
     this.#transactionQueryConcurrency = Math.max(
       1,
       options.transactionQueryConcurrency ?? defaultTransactionQueryConcurrency,
@@ -289,12 +313,11 @@ export class QuickBooksAccountingClient {
         mapNativeTransaction(transactionEntities[index] ?? '', transaction, itemAccounts),
       ),
     )
-    const generalLedger = await this.#client.request<Record<string, any>>(
-      this.#reportPath('GeneralLedger', {
-        end_date: previousDate(params.endLt),
-        start_date: dateOnly(params.startGte ?? params.updatedGte),
-      }),
-      {},
+    // Accrual keeps each transaction on its own date and includes unpaid ones.
+    // Without it, QuickBooks uses the preferred basis of the company.
+    const generalLedger = await this.#generalLedger(
+      transactionReportDates(params),
+      { accounting_method: 'Accrual' },
       'transactions.generalLedger',
     )
     const accountIdsByName = new Map(
@@ -403,6 +426,18 @@ export class QuickBooksAccountingClient {
     return [...collectDeletedTransactionIds(payload)]
   }
 
+  /** Returns the provider-native General Ledger report for the full date range. */
+  async getGeneralLedger(params: GeneralLedgerQueryParams = {}): Promise<Record<string, any>> {
+    return this.#generalLedger(
+      reportDates(params, 'reports.generalLedger'),
+      {
+        accounting_method: params.accountingMethod,
+        columns: params.columns?.join(','),
+      },
+      'reports.generalLedger',
+    )
+  }
+
   listProfitLoss(params: ReportQueryParams = {}) {
     return this.#listReport('ProfitAndLoss', params)
   }
@@ -459,7 +494,7 @@ export class QuickBooksAccountingClient {
   }
 
   async #queryAll(entity: string, params: AccountQueryParams): Promise<Array<Record<string, any>>> {
-    const pageSize = Math.min(params.limit ?? defaultPageSize, defaultPageSize)
+    const pageSize = Math.min(params.limit ?? maxPageSize, this.#pageSizes[entity] ?? maxPageSize)
     let startPosition = (params.offset ?? 0) + 1
     const rows: Array<Record<string, any>> = []
 
@@ -478,7 +513,9 @@ export class QuickBooksAccountingClient {
         {},
         `${entity.toLowerCase()}.list`,
       )
-      const page = (payload.QueryResponse?.[entity] ?? []) as Array<Record<string, any>>
+      const page = (payload.QueryResponse?.[responseKeys[entity] ?? entity] ?? []) as Array<
+        Record<string, any>
+      >
       rows.push(...page)
 
       if (page.length < pageSize || (params.limit !== undefined && rows.length >= params.limit)) {
@@ -492,19 +529,15 @@ export class QuickBooksAccountingClient {
   }
 
   async #listReport(name: string, params: ReportQueryParams): Promise<AccountingReport[]> {
-    const dates = reportDates(params)
+    const dates = reportDates(params, `reports.${name}`)
     const [report, generalLedger] = await Promise.all([
       this.#client.request<Record<string, any>>(
         this.#reportPath(name, dates),
         {},
         `reports.${name}`,
       ),
-      name === 'ProfitAndLoss' || name === 'CashFlow'
-        ? this.#client.request<Record<string, any>>(
-            this.#reportPath('GeneralLedger', dates),
-            {},
-            'reports.generalLedger',
-          )
+      params.includeTransactionIds && (name === 'ProfitAndLoss' || name === 'CashFlow')
+        ? this.#generalLedger(dates, {}, 'reports.generalLedger')
         : Promise.resolve(undefined),
     ])
     const transactionIdsByAccount = generalLedger
@@ -559,6 +592,22 @@ export class QuickBooksAccountingClient {
     }
 
     return report
+  }
+
+  #generalLedger(
+    dates: { end_date?: string; start_date?: string },
+    params: Record<string, string | undefined>,
+    operation: string,
+  ): Promise<Record<string, any>> {
+    return readGeneralLedger(
+      (range) =>
+        this.#client.request<Record<string, any>>(
+          this.#reportPath('GeneralLedger', { ...params, ...range }),
+          {},
+          operation,
+        ),
+      dates,
+    )
   }
 
   #reportPath(report: string, params: Record<string, string | undefined>): string {
@@ -623,11 +672,21 @@ function previousDate(value?: string): string | undefined {
   return result.toISOString().slice(0, 10)
 }
 
-function dateOnly(value?: string): string | undefined {
-  return value?.slice(0, 10)
+function transactionReportDates(params: TransactionQueryParams) {
+  const endDate = previousDate(params.endLt)
+  const startDate = (params.startGte ?? params.updatedGte)?.slice(0, 10)
+
+  return {
+    ...(endDate === undefined ? {} : { end_date: endDate }),
+    ...(startDate === undefined ? {} : { start_date: startDate }),
+  }
 }
 
-function reportDates(params: ReportQueryParams): {
+/** Converts an exclusive `endLt` to the inclusive QuickBooks `end_date`. */
+function reportDates(
+  params: Pick<ReportQueryParams, 'endLt' | 'startGte' | 'updatedGte'>,
+  operation: string,
+): {
   end_date?: string
   start_date?: string
 } {
@@ -638,8 +697,15 @@ function reportDates(params: ReportQueryParams): {
     }
   }
 
-  const endDate = params.endLt?.slice(0, 10)
+  const endDate = previousDate(params.endLt)
   const startDate = (params.startGte ?? params.updatedGte)?.slice(0, 10)
+
+  if (endDate !== undefined && startDate !== undefined && endDate < startDate) {
+    throw new ValidationError('endLt must be after startGte.', {
+      operation,
+      provider: 'quickbooks',
+    })
+  }
 
   return {
     ...(endDate === undefined ? {} : { end_date: endDate }),

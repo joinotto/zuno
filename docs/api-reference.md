@@ -104,6 +104,7 @@ This reference covers the stable `0.1` API. Semantic Versioning controls public 
 - Category operations list and retrieve QuickBooks classes and departments.
 - Transaction operations list, retrieve, and identify deleted transactions.
 - Report operations return profit and loss, balance sheet, cash flow, and trial balance data.
+- `getGeneralLedger()` returns the complete provider-native General Ledger report.
 - Grouped report operations summarize supported reports by month, quarter, year, or total.
 - Mapping exports convert approved QuickBooks payloads into the compatibility model.
 - `collectDeletedTransactionIds()` extracts deleted transaction IDs from CDC responses.
