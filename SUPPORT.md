@@ -2,7 +2,8 @@
 
 ## Current Status
 
-Zuno publishes stable `0.1` packages. QuickBooks has the `community` support level.
+Zuno publishes stable packages. The core and QuickBooks packages use `0.2`. The OAuth and testing
+packages use `0.1`. QuickBooks has the `community` support level.
 
 ## Support Channels
 
@@ -35,8 +36,8 @@ Include:
 
 | Package line        | Status           | Support                                  |
 | ------------------- | ---------------- | ---------------------------------------- |
-| Latest `0.1.x`      | Supported        | Security and verified defect corrections |
-| Older `0.1.x`       | Upgrade required | No routine corrections                   |
+| Latest stable       | Supported        | Security and verified defect corrections |
+| Older stable        | Upgrade required | No routine corrections                   |
 | Prerelease versions | Unsupported      | Evaluation only                          |
 
 The project can release a security correction without adding new provider operations.

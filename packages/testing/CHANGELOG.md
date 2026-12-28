@@ -1,5 +1,15 @@
 # @ottoai/zuno-testing
 
+## 0.1.1
+
+### Patch Changes
+
+- e0ea199: Redact all secret and token headers in HTTP recordings, including `PLAID-SECRET`. Delete
+  and create again each recording that contains a Plaid request.
+- Updated dependencies [e0ea199]
+  - @ottoai/zuno@0.2.0
+  - @ottoai/zuno-oauth@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes

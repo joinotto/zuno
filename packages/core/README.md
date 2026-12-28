@@ -87,7 +87,7 @@ retention policies.
 
 | Provider          | Package                   | Status       |
 | ----------------- | ------------------------- | ------------ |
-| QuickBooks Online | `@ottoai/zuno-quickbooks` | Stable `0.1` |
+| QuickBooks Online | `@ottoai/zuno-quickbooks` | Stable `0.2` |
 | Plaid             | `@ottoai/zuno-plaid`      | Alpha `0.1`  |
 | HoneyBook         | `@ottoai/zuno-honeybook`  | Discovery    |
 
@@ -171,7 +171,7 @@ Provider development tools:
 
 ## Compatibility
 
-The stable `0.1` packages require Node.js `22.18.0` or later and use ESM.
+The stable packages require Node.js `22.18.0` or later and use ESM.
 
 Zuno follows Semantic Versioning. A provider package can release without changing other packages.
 

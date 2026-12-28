@@ -69,7 +69,7 @@ refresh token.
 
 | Provider          | Package                   | Status       | Support      |
 | ----------------- | ------------------------- | ------------ | ------------ |
-| QuickBooks Online | `@ottoai/zuno-quickbooks` | Stable `0.1` | Community    |
+| QuickBooks Online | `@ottoai/zuno-quickbooks` | Stable `0.2` | Community    |
 | Plaid             | `@ottoai/zuno-plaid`      | Alpha `0.1`  | Community    |
 | HoneyBook         | `@ottoai/zuno-honeybook`  | Discovery    | Not released |
 
@@ -187,7 +187,7 @@ Application
 
 ## Compatibility
 
-The stable `0.1` packages require Node.js `22.18.0` or later and use ESM.
+The stable packages require Node.js `22.18.0` or later and use ESM.
 
 Zuno follows Semantic Versioning. A provider package can release without changing the version of
 other packages.

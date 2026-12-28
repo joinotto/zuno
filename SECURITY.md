@@ -2,11 +2,11 @@
 
 ## Supported Versions
 
-| Package line          | Supported |
-| --------------------- | --------- |
-| Latest stable `0.1.x` | Yes       |
-| Older stable `0.1.x`  | No        |
-| Prerelease versions   | No        |
+| Package line        | Supported |
+| ------------------- | --------- |
+| Latest stable       | Yes       |
+| Older stable        | No        |
+| Prerelease versions | No        |
 
 Upgrade to the latest stable patch before you report a defect.
 

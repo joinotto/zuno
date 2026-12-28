@@ -1,5 +1,12 @@
 # @ottoai/zuno-oauth
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [e0ea199]
+  - @ottoai/zuno@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes
