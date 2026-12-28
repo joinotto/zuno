@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+/** The basis of a report. */
+export type AccountingMethod = 'Accrual' | 'Cash'
+export type ContactType = 'CUSTOMER' | 'SUPPLIER'
+
 export interface AccountingAddress {
   [key: string]: unknown
   addressLine1?: string
@@ -134,7 +138,7 @@ export interface ReportQueryParams {
 
 export interface GeneralLedgerQueryParams {
   /** The default is the preferred basis of the QuickBooks company. */
-  accountingMethod?: 'Accrual' | 'Cash'
+  accountingMethod?: AccountingMethod
   /** QuickBooks column types, for example `tx_date` or `account_name`. */
   columns?: readonly string[]
   /** Exclusive end date. */
@@ -164,7 +168,7 @@ export interface CategoryQueryParams extends AccountQueryParams {
 }
 
 export interface ContactQueryParams extends AccountQueryParams {
-  type?: 'CUSTOMER' | 'SUPPLIER'
+  type?: ContactType
 }
 
 export type ReportSummarizeBy = 'month' | 'quarter' | 'total' | 'year'

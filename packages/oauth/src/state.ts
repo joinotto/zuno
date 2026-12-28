@@ -2,9 +2,9 @@
 
 import { ValidationError } from '@ottoai/zuno'
 
-const defaultStateBytes = 32
+const DEFAULT_STATE_BYTES = 32
 
-export function generateOAuthState(bytes = defaultStateBytes): string {
+export function generateOAuthState(bytes = DEFAULT_STATE_BYTES): string {
   if (!Number.isSafeInteger(bytes) || bytes < 16) {
     throw new ValidationError('OAuth state requires at least 16 bytes.', {
       operation: 'oauth.generateState',

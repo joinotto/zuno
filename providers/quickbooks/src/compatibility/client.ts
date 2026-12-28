@@ -12,6 +12,7 @@ import type {
   AccountingAccount,
   AccountingCategory,
   AccountingContact,
+  AccountingMethod,
   AccountingTransaction,
   CategoryQueryParams,
   ContactQueryParams,
@@ -143,7 +144,7 @@ export class QuickBooksAccountingClient {
     startGte: string,
     endLt: string,
     groupBy: ReportSummarizeBy,
-    accountingMethod?: 'Accrual' | 'Cash',
+    accountingMethod?: AccountingMethod,
   ) {
     return this.#reports.listGroupedReport(
       'ProfitAndLoss',
@@ -158,7 +159,7 @@ export class QuickBooksAccountingClient {
     startGte: string,
     endLt: string,
     groupBy: ReportSummarizeBy,
-    accountingMethod?: 'Accrual' | 'Cash',
+    accountingMethod?: AccountingMethod,
   ) {
     return this.#reports.listGroupedReport(
       'BalanceSheet',
@@ -173,7 +174,7 @@ export class QuickBooksAccountingClient {
     startGte: string,
     endLt: string,
     groupBy: ReportSummarizeBy,
-    accountingMethod?: 'Accrual' | 'Cash',
+    accountingMethod?: AccountingMethod,
   ) {
     return this.#reports.listGroupedReport('CashFlow', startGte, endLt, groupBy, accountingMethod)
   }

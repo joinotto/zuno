@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ValidationError } from '@ottoai/zuno'
+import { POSTING_COLUMNS } from './general-ledger.js'
 import {
   escapeQueryValue,
+  formatDate,
   includeInactiveQuery,
   notFound,
   previousDate,
   reportDates,
 } from './helpers.js'
+import type { ReportDates } from './helpers.js'
 import { mapNativeTransaction, mapTransactionReport } from './qbo-mapper/index.js'
 import { transactionEntities } from './qbo-mapper/native-transaction.js'
 import { decodeTransactionLegId } from './qbo-mapper/transaction-id.js'
 import type { QuickBooksReader, QuickBooksRequester } from './reader.js'
 import type { AccountingTransaction, AccountQueryParams, TransactionQueryParams } from './types.js'
 
-const entityNames = Object.keys(transactionEntities)
-const deletableEntityNames = entityNames.filter(
+const ENTITY_NAMES = Object.keys(transactionEntities)
+const DELETABLE_ENTITY_NAMES = ENTITY_NAMES.filter(
   (name) => transactionEntities[name]?.reportsDeletions !== false,
 )
-// The debit and credit columns give the direction of each ledger row.
-const ledgerColumns =
-  'tx_date,name,memo,split_acc,txn_type,doc_num,subt_nat_amount,debt_amt,credit_amt'
+const LEDGER_COLUMNS = `tx_date,name,memo,split_acc,${POSTING_COLUMNS}`
 
 export interface QuickBooksAccountingLogger {
   error?: (context: unknown, message: string) => void
@@ -87,11 +88,13 @@ export class TransactionOperations {
       query: `Id = '${escapeQueryValue(nativeId)}'`,
     })
     // A transaction that only the ledger has gives no date to search.
-    const day = native.transactions[0]?.transactionAt?.toISOString().slice(0, 10)
+    const day = native.transactions[0]?.transactionAt
     const transactions = await this.#completeTransactions(
       native.transactions,
       native.accounts,
-      day ? { end_date: day, start_date: day } : reportDates({}, 'transactions.get'),
+      day
+        ? { end_date: formatDate(day), start_date: formatDate(day) }
+        : reportDates({}, 'transactions.get'),
       {},
     )
     const transaction = transactions.find((item) => item.id === id)
@@ -106,7 +109,7 @@ export class TransactionOperations {
   async listDeletedTransactionIds(changedSince: string): Promise<string[]> {
     const query = new URLSearchParams({
       changedSince,
-      entities: deletableEntityNames.join(','),
+      entities: DELETABLE_ENTITY_NAMES.join(','),
       minorversion: this.#client.minorVersion,
     })
     const payload = await this.#client.request<Record<string, unknown>>(
@@ -128,8 +131,8 @@ export class TransactionOperations {
     ])
     const entityRows: Array<Array<Record<string, any>>> = []
 
-    for (let index = 0; index < entityNames.length; index += this.#concurrency) {
-      const entities = entityNames.slice(index, index + this.#concurrency)
+    for (let index = 0; index < ENTITY_NAMES.length; index += this.#concurrency) {
+      const entities = ENTITY_NAMES.slice(index, index + this.#concurrency)
       const rows = await Promise.all(
         entities.map(async (entity) => {
           try {
@@ -158,12 +161,12 @@ export class TransactionOperations {
     )
     const transactions = entityRows.flatMap((rows, index) =>
       rows.flatMap((transaction) =>
-        mapNativeTransaction(entityNames[index] ?? '', transaction, itemAccounts),
+        mapNativeTransaction(ENTITY_NAMES[index] ?? '', transaction, itemAccounts),
       ),
     )
     this.#logger.info?.(
       Object.fromEntries(
-        entityNames.map((entity, index) => [entity, entityRows[index]?.length ?? 0]),
+        ENTITY_NAMES.map((entity, index) => [entity, entityRows[index]?.length ?? 0]),
       ),
       'QuickBooks native transactions read.',
     )
@@ -174,14 +177,14 @@ export class TransactionOperations {
   async #completeTransactions(
     transactions: AccountingTransaction[],
     accounts: Array<Record<string, any>>,
-    dates: { end_date?: string; start_date?: string },
+    dates: ReportDates,
     params: TransactionQueryParams,
   ): Promise<AccountingTransaction[]> {
     // Accrual keeps each transaction on its own date and includes unpaid ones.
     // Without it, QuickBooks uses the preferred basis of the company.
     const generalLedger = await this.#reader.generalLedger(
       dates,
-      { accounting_method: 'Accrual', columns: ledgerColumns },
+      { accounting_method: 'Accrual', columns: LEDGER_COLUMNS },
       'transactions.generalLedger',
     )
     // The last entry wins: an active account before an inactive one, and a full

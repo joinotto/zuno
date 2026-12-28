@@ -14,17 +14,18 @@ import type {
   PlaidWebhook,
 } from './types/webhooks.js'
 
-const assetsWebhookCodes = new Set(['ERROR', 'PRODUCT_READY'])
-const investmentsWebhookCodes = new Set(['DEFAULT_UPDATE', 'HOLDINGS_UPDATE'])
-const itemWebhookCodes = new Set([
+const DEFAULT_MAX_TOKEN_AGE_SECONDS = 300
+const ASSETS_WEBHOOK_CODES = new Set(['ERROR', 'PRODUCT_READY'])
+const INVESTMENTS_WEBHOOK_CODES = new Set(['DEFAULT_UPDATE', 'HOLDINGS_UPDATE'])
+const ITEM_WEBHOOK_CODES = new Set([
   'ERROR',
   'NEW_ACCOUNTS_AVAILABLE',
   'PENDING_EXPIRATION',
   'USER_PERMISSION_REVOKED',
   'WEBHOOK_UPDATE_ACKNOWLEDGED',
 ])
-const statementsWebhookCodes = new Set(['STATEMENTS_REFRESH_COMPLETE'])
-const transactionsWebhookCodes = new Set([
+const STATEMENTS_WEBHOOK_CODES = new Set(['STATEMENTS_REFRESH_COMPLETE'])
+const TRANSACTIONS_WEBHOOK_CODES = new Set([
   'DEFAULT_UPDATE',
   'HISTORICAL_UPDATE',
   'INITIAL_UPDATE',
@@ -67,7 +68,7 @@ export async function verifyPlaidWebhook(
     const verification = await jwtVerify(signedJwt, verificationKey, {
       algorithms: ['ES256'],
       currentDate: now,
-      maxTokenAge: options.maxTokenAgeSeconds ?? 300,
+      maxTokenAge: options.maxTokenAgeSeconds ?? DEFAULT_MAX_TOKEN_AGE_SECONDS,
     })
     const expectedHash = verification.payload.request_body_sha256
     if (typeof expectedHash !== 'string' || expectedHash === '') {
@@ -119,7 +120,7 @@ export function isKnownPlaidWebhook(webhook: PlaidWebhook): webhook is PlaidKnow
 }
 
 export function isPlaidAssetsWebhook(webhook: PlaidWebhook): webhook is PlaidAssetsWebhook {
-  return webhook.webhook_type === 'ASSETS' && assetsWebhookCodes.has(webhook.webhook_code)
+  return webhook.webhook_type === 'ASSETS' && ASSETS_WEBHOOK_CODES.has(webhook.webhook_code)
 }
 
 export function isPlaidInvestmentsWebhook(
@@ -127,23 +128,23 @@ export function isPlaidInvestmentsWebhook(
 ): webhook is PlaidInvestmentsWebhook {
   return (
     webhook.webhook_type === 'INVESTMENTS_TRANSACTIONS' &&
-    investmentsWebhookCodes.has(webhook.webhook_code)
+    INVESTMENTS_WEBHOOK_CODES.has(webhook.webhook_code)
   )
 }
 
 export function isPlaidItemWebhook(webhook: PlaidWebhook): webhook is PlaidItemWebhook {
-  return webhook.webhook_type === 'ITEM' && itemWebhookCodes.has(webhook.webhook_code)
+  return webhook.webhook_type === 'ITEM' && ITEM_WEBHOOK_CODES.has(webhook.webhook_code)
 }
 
 export function isPlaidStatementsWebhook(webhook: PlaidWebhook): webhook is PlaidStatementsWebhook {
-  return webhook.webhook_type === 'STATEMENTS' && statementsWebhookCodes.has(webhook.webhook_code)
+  return webhook.webhook_type === 'STATEMENTS' && STATEMENTS_WEBHOOK_CODES.has(webhook.webhook_code)
 }
 
 export function isPlaidTransactionsWebhook(
   webhook: PlaidWebhook,
 ): webhook is PlaidTransactionsWebhook {
   return (
-    webhook.webhook_type === 'TRANSACTIONS' && transactionsWebhookCodes.has(webhook.webhook_code)
+    webhook.webhook_type === 'TRANSACTIONS' && TRANSACTIONS_WEBHOOK_CODES.has(webhook.webhook_code)
   )
 }
 

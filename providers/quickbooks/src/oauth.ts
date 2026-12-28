@@ -11,10 +11,11 @@ import {
 } from '@ottoai/zuno'
 import type { QuickBooksOAuthConfig, QuickBooksRecord, QuickBooksTokenSet } from './types.js'
 
-const authorizeUrl = 'https://appcenter.intuit.com/connect/oauth2'
-const tokenUrl = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer'
-const revokeUrl = 'https://developer.api.intuit.com/v2/oauth2/tokens/revoke'
-const defaultScope = 'com.intuit.quickbooks.accounting'
+const AUTHORIZE_URL = 'https://appcenter.intuit.com/connect/oauth2'
+const TOKEN_URL = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer'
+const REVOKE_URL = 'https://developer.api.intuit.com/v2/oauth2/tokens/revoke'
+const DEFAULT_TIMEOUT_MS = 30_000
+const DEFAULT_SCOPE = 'com.intuit.quickbooks.accounting'
 
 export class QuickBooksOAuth {
   readonly #config: QuickBooksOAuthConfig
@@ -25,7 +26,7 @@ export class QuickBooksOAuth {
     this.#fetch = config.fetch ?? globalThis.fetch
   }
 
-  getAuthorizationUrl(state: string, scopes: readonly string[] = [defaultScope]): string {
+  getAuthorizationUrl(state: string, scopes: readonly string[] = [DEFAULT_SCOPE]): string {
     const parameters = new URLSearchParams({
       client_id: this.#config.clientId,
       redirect_uri: this.#config.redirectUri,
@@ -34,7 +35,7 @@ export class QuickBooksOAuth {
       state,
     })
 
-    return `${authorizeUrl}?${parameters.toString()}`
+    return `${AUTHORIZE_URL}?${parameters.toString()}`
   }
 
   exchangeCode(code: string): Promise<QuickBooksTokenSet> {
@@ -59,11 +60,16 @@ export class QuickBooksOAuth {
   }
 
   async revoke(token: string): Promise<void> {
-    await this.#send(revokeUrl, JSON.stringify({ token }), 'application/json', 'oauth.revoke')
+    await this.#send(REVOKE_URL, JSON.stringify({ token }), 'application/json', 'oauth.revoke')
   }
 
   async #requestToken(body: URLSearchParams, operation: string): Promise<QuickBooksTokenSet> {
-    const payload = await this.#send(tokenUrl, body, 'application/x-www-form-urlencoded', operation)
+    const payload = await this.#send(
+      TOKEN_URL,
+      body,
+      'application/x-www-form-urlencoded',
+      operation,
+    )
 
     const accessToken = stringValue(payload.access_token)
     const refreshToken = stringValue(payload.refresh_token)
@@ -115,7 +121,7 @@ export class QuickBooksOAuth {
           'Content-Type': contentType,
         },
         method: 'POST',
-        signal: AbortSignal.timeout(this.#config.timeoutMs ?? 30_000),
+        signal: AbortSignal.timeout(this.#config.timeoutMs ?? DEFAULT_TIMEOUT_MS),
       })
       payload = await parseBody(response)
     } catch (error) {

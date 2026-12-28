@@ -4,6 +4,7 @@ import { ValidationError } from '@ottoai/zuno'
 import type { QuickBooksClient } from '../client.js'
 import { readGeneralLedger } from './general-ledger.js'
 import { escapeQueryValue } from './helpers.js'
+import type { ReportDates } from './helpers.js'
 import { transactionEntities } from './qbo-mapper/native-transaction.js'
 import type { AccountQueryParams } from './types.js'
 
@@ -74,7 +75,7 @@ export class QuickBooksReader {
 
   /** Reads a complete General Ledger, also when QuickBooks cuts it off. */
   generalLedger(
-    dates: { end_date?: string; start_date?: string },
+    dates: ReportDates,
     params: Record<string, string | undefined>,
     operation: string,
   ): Promise<Record<string, any>> {
