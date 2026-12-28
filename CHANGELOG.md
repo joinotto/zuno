@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+### Patch Changes
+
+- Return QuickBooks transactions that show `-Split-` on every General Ledger row, for example a
+  sales tax payment. `listTransactions` and `mapTransactionReport` omitted them.
+
 ## 0.3.0
 
 ### Minor Changes

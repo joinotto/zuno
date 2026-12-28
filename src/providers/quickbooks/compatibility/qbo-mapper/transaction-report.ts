@@ -109,46 +109,118 @@ export function getTransactionReportDiagnostics(report: Record<string, any>): {
   }
 }
 
+interface ReportEntry {
+  /** Empty when the report names no known account. */
+  accountId: string
+  amount: number
+  contact: Record<string, any> | undefined
+  memo: Record<string, any> | undefined
+  /** Debit minus credit. Zero when the report has no debit and credit columns. */
+  netDebit: number
+  number: Record<string, any> | undefined
+  raw: Record<string, unknown>
+  /** Empty when the report names no known account. */
+  splitAccountId: string
+  transactionDate: Record<string, any> | undefined
+  transactionId: string
+  type: string
+}
+
+function readReportEntry(
+  columns: Array<Record<string, any>>,
+  row: Record<string, any>,
+  accountIdsByName: Map<string, string>,
+): ReportEntry {
+  const values = transactionReportValues(columns, row)
+  const value = (...keys: string[]) =>
+    keys.map((key) => values[key]).find((candidate) => candidate !== undefined)
+  const number = value('Num', 'doc_num')
+  const transactionType = value('Transaction Type', 'txn_type')
+  const account = value('Account', 'account_name') ?? row.sectionAccount
+  const split = value('Split', 'split_acc')
+  // A positive net amount debits the account of the row.
+  const netDebit =
+    Number(value('debt_amt', 'Debit')?.value ?? 0) -
+    Number(value('credit_amt', 'Credit')?.value ?? 0)
+
+  return {
+    accountId: String(account?.id ?? accountIdsByName.get(String(account?.value ?? '')) ?? ''),
+    amount: netDebit || Number(value('Amount', 'subt_nat_amount', 'amount')?.value ?? 0),
+    contact: value('Name', 'name'),
+    memo: value('Memo/Description', 'Memo', 'memo'),
+    netDebit,
+    number,
+    raw: { columns: values, reportRow: row },
+    splitAccountId: String(split?.id ?? accountIdsByName.get(String(split?.value ?? '')) ?? ''),
+    transactionDate: value('Date', 'tx_date'),
+    transactionId: String(number?.id ?? transactionType?.id ?? row.id ?? ''),
+    type: String(transactionType?.value ?? ''),
+  }
+}
+
+/**
+ * Finds the main accounts of a transaction that names no split account.
+ * QuickBooks shows `-Split-` on every row of some types, such as a sales tax
+ * payment. The bank or credit card row has the transaction total. Without one,
+ * the largest row is the main row.
+ */
+function resolveSplitEntry(
+  entries: ReportEntry[],
+  accountTypesById: Map<string, string>,
+): ReportEntry | undefined {
+  const largestFirst = entries
+    .filter((entry) => entry.accountId && entry.netDebit)
+    .sort((left, right) => Math.abs(right.netDebit) - Math.abs(left.netDebit))
+  const main =
+    largestFirst.find((entry) =>
+      ['Bank', 'Credit Card'].includes(accountTypesById.get(entry.accountId) ?? ''),
+    ) ?? largestFirst[0]
+  const other = largestFirst.find((entry) => main && entry.netDebit * main.netDebit < 0)
+
+  return main && other && { ...main, splitAccountId: other.accountId }
+}
+
 export function mapTransactionReport(
   report: Record<string, any>,
   accountIdsByName: Map<string, string>,
   accountTypesById: Map<string, string> = new Map(),
 ): AccountingTransaction[] {
   const columns = report.Columns?.Column ?? []
-  const rows = transactionReportRows(report)
+  const entriesById = new Map<string, ReportEntry[]>()
   const result: AccountingTransaction[] = []
 
-  for (const row of rows) {
-    const values = transactionReportValues(columns, row)
-    const value = (...keys: string[]) =>
-      keys.map((key) => values[key]).find((candidate) => candidate !== undefined)
-    const number = value('Num', 'doc_num')
-    const transactionType = value('Transaction Type', 'txn_type')
-    const amountValue = value('Amount', 'subt_nat_amount', 'amount')
-    const account = value('Account', 'account_name') ?? row.sectionAccount
-    const split = value('Split', 'split_acc')
-    const memo = value('Memo/Description', 'Memo', 'memo')
-    const contact = value('Name', 'name')
-    const transactionDate = value('Date', 'tx_date')
-    const transactionId = String(number?.id ?? transactionType?.id ?? row.id ?? '')
-    // A positive net amount debits the account of the row.
-    const netDebit =
-      Number(value('debt_amt', 'Debit')?.value ?? 0) -
-      Number(value('credit_amt', 'Credit')?.value ?? 0)
-    const amount = netDebit || Number(amountValue?.value ?? 0)
-    const accountName = String(account?.value ?? '')
-    const splitName = String(split?.value ?? '')
-    const accountId = account?.id ?? accountIdsByName.get(accountName)
-    const splitAccountId = split?.id ?? accountIdsByName.get(splitName)
+  for (const row of transactionReportRows(report)) {
+    const entry = readReportEntry(columns, row, accountIdsByName)
 
-    if (!transactionId || !accountId || !splitAccountId || !amount) {
-      continue
+    if (entry.transactionId && entry.amount) {
+      const entries = entriesById.get(entry.transactionId) ?? []
+      entries.push(entry)
+      entriesById.set(entry.transactionId, entries)
     }
+  }
 
+  const mappedEntries = [...entriesById.values()].flatMap((entries) => {
+    const complete = entries.filter((entry) => entry.accountId && entry.splitAccountId)
+    return complete.length ? complete : (resolveSplitEntry(entries, accountTypesById) ?? [])
+  })
+
+  for (const entry of mappedEntries) {
+    const {
+      accountId,
+      amount,
+      contact,
+      memo,
+      netDebit,
+      number,
+      raw,
+      splitAccountId,
+      transactionDate,
+      transactionId,
+      type,
+    } = entry
     const absoluteAmount = Math.abs(amount)
-    const type = String(transactionType?.value ?? '')
-    const accountType = accountTypesById.get(String(accountId))
-    const splitAccountType = accountTypesById.get(String(splitAccountId))
+    const accountType = accountTypesById.get(accountId)
+    const splitAccountType = accountTypesById.get(splitAccountId)
     const creditCardPaymentOrientation =
       type === 'Credit Card Payment' && accountType === 'Bank' && splitAccountType === 'Credit Card'
         ? [accountId, splitAccountId]
@@ -194,7 +266,7 @@ export function mapTransactionReport(
         : [],
       memo: memo?.value,
       reference: number?.value || undefined,
-      raw: { columns: values, reportRow: row },
+      raw,
       status: 'POSTED' as const,
       totalAmount: absoluteAmount,
       transactionAt: date(transactionDate?.value),
