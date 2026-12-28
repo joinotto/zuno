@@ -2,13 +2,13 @@
 
 ## Purpose
 
-This document defines the package boundaries for Zuno. It also defines the ownership of application
+This document defines the code boundaries for Zuno. It also defines the ownership of application
 data.
 
 ## Design Rules
 
-- Keep provider business models inside provider packages.
-- Keep shared infrastructure inside core packages.
+- Keep provider business models inside provider folders.
+- Keep shared infrastructure inside core folders.
 - Keep application data and policy inside the application.
 - Make hosted services optional.
 - Make provider behavior observable.
@@ -29,13 +29,13 @@ Application adapters
   ├─ legacy migration adapters
   └─ other explicit consumer adapters
 
-Provider packages
+Providers
   ├─ QuickBooks
   ├─ Plaid
   ├─ Slack
   └─ Google Drive
 
-Core packages
+Core
   ├─ HTTP transport
   ├─ OAuth contracts
   ├─ errors and request metadata
@@ -43,40 +43,35 @@ Core packages
   └─ hooks and test tools
 ```
 
-Dependencies point from the application to the core. Core packages do not import provider packages.
-Provider packages do not import application adapters.
+Dependencies point from the application to the core. Core code does not import providers. Providers
+do not import application adapters.
 
 ## Repository Layout
 
 ```text
-packages/
+src/
   core/
   oauth/
   testing/
-  store-memory/
-  store-postgres/
+  providers/
+    quickbooks/
+    plaid/
 
-providers/
-  quickbooks/
-  plaid/
-
-adapters/
-  example-compat/
-
-examples/
-  node-api/
-  cloudflare-worker/
-
+test/
 docs/
+scripts/
 ```
 
-## Core Packages
+Zuno publishes one package, `@ottoai/zuno`. Each folder in `src` is one entry point. All entry
+points share one copy of the core code, so an application can compare errors with `instanceof`.
 
-All public packages use ESM. The first supported Node.js version is `22.18.0`.
+## Core Entry Points
+
+The package uses ESM. The first supported Node.js version is `22.18.0`.
 
 ### `@ottoai/zuno`
 
-This package supplies:
+This entry point supplies:
 
 - HTTP transport
 - request timeout
@@ -88,9 +83,9 @@ This package supplies:
 - lifecycle hooks
 - redacted logging contracts
 
-### `@ottoai/zuno-oauth`
+### `@ottoai/zuno/oauth`
 
-This package supplies:
+This entry point supplies:
 
 - authorization URL helpers
 - callback exchange contracts
@@ -99,9 +94,9 @@ This package supplies:
 - OAuth state validation helpers
 - PKCE helpers
 
-### `@ottoai/zuno-testing`
+### `@ottoai/zuno/testing`
 
-This package supplies:
+This entry point supplies:
 
 - fixture recording
 - fixture redaction
@@ -131,7 +126,7 @@ export interface TokenProvider {
 }
 ```
 
-Provider packages accept a `TokenProvider`. Provider packages do not select an encryption method.
+Providers accept a `TokenProvider`. Providers do not select an encryption method.
 
 ## Refresh Lock Contract
 
@@ -178,7 +173,7 @@ result.metadata
 result.raw
 ```
 
-## Provider Package Rules
+## Provider Rules
 
 1. Use provider-native names.
 2. Preserve provider field meanings.
@@ -197,7 +192,7 @@ result.raw
 
 ## Provider Manifest
 
-Each provider package exports a manifest.
+Each provider exports a manifest.
 
 ```ts
 export const manifest = {

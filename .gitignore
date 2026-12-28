@@ -4,10 +4,6 @@ dist/
 coverage/
 *.tsbuildinfo
 *.tgz
-packages/*/LICENSE
-packages/*/NOTICE
-providers/*/LICENSE
-providers/*/NOTICE
 .env
 .env.*
 !.env.example

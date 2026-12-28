@@ -4,8 +4,9 @@
 
 The QuickBooks provider connects a Node.js application to QuickBooks Online.
 
-The package root supplies provider-native access and the optional accounting compatibility client.
-The compatibility entry point remains available for existing consumers.
+The `@ottoai/zuno/quickbooks` entry point supplies provider-native access and the optional
+accounting compatibility client. The compatibility entry point remains available for existing
+consumers.
 
 ## Supported Environments
 

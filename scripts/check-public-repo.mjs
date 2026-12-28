@@ -141,11 +141,10 @@ function isProjectSource(file) {
   }
 
   return (
-    file.startsWith('packages/') ||
-    file.startsWith('providers/') ||
+    file.startsWith('src/') ||
+    file.startsWith('test/') ||
     file.startsWith('scripts/') ||
-    file === 'eslint.config.mjs' ||
-    file === 'vitest.config.mjs'
+    file.endsWith('.config.mjs')
   )
 }
 

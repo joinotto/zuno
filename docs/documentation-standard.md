@@ -62,14 +62,14 @@ Do not use `should` for a requirement. Do not use `may` when you mean ability.
 Use these project terms:
 
 - Use `provider` for an external service such as QuickBooks.
-- Use `provider package` for one npm package that accesses a provider.
+- Use `provider` for the code that accesses one external service.
 - Use `application` for software that uses Zuno.
 - Use `connection` for one authorized provider account.
 - Use `token store` for application-owned token persistence.
 - Use `adapter` for an explicit data conversion package.
 - Use `legacy prototype` for the first Worker implementation.
 
-Do not use `integration` when `provider package` is more precise. Do not use `unified model` for
+Do not use `integration` when `provider` is more precise. Do not use `unified model` for
 provider-native data.
 
 ## Code Examples

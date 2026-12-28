@@ -29,7 +29,7 @@ Do not add a dependency without a license review. Do not commit credentials or p
 2. Make one logical change.
 3. Add or update tests.
 4. Update public documentation.
-5. Add a changeset for a package change.
+5. Add a changeset for a public change.
 6. Run all required checks.
 7. Complete the pull request template.
 8. Request maintainer review.

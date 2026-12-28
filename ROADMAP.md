@@ -2,24 +2,24 @@
 
 ## Purpose
 
-This roadmap describes current work and planned provider packages. It does not promise release
-dates.
+This roadmap describes current work and planned providers. It does not promise release dates.
 
 ## Current Release
 
-Zuno has stable public packages:
+Zuno is one public package, `@ottoai/zuno`, with these entry points:
 
 - `@ottoai/zuno`
-- `@ottoai/zuno-oauth`
-- `@ottoai/zuno-testing`
-- `@ottoai/zuno-quickbooks`
+- `@ottoai/zuno/oauth`
+- `@ottoai/zuno/testing`
+- `@ottoai/zuno/quickbooks`
+- `@ottoai/zuno/plaid`
 
-QuickBooks Online is the first stable provider. The package includes OAuth, native API access,
-accounting operations, transactions, and reports.
+QuickBooks Online is the first stable provider. It includes OAuth, native API access, accounting
+operations, transactions, and reports.
 
 ## Status Terms
 
-- **Stable** means the package has a non-prerelease version and follows Semantic Versioning.
+- **Stable** means the provider API follows Semantic Versioning.
 - **Active** means implementation or validation is in progress.
 - **Planned** means the maintainers approved the provider direction.
 - **Discovery** means API access, scope, and maintenance requirements still need validation.
@@ -47,7 +47,7 @@ accounting operations, transactions, and reports.
 
 ## Stable: QuickBooks Online
 
-Package: `@ottoai/zuno-quickbooks`
+Entry point: `@ottoai/zuno/quickbooks`
 
 Delivered capabilities:
 
@@ -75,7 +75,7 @@ Current stabilization work:
 
 ## Active: Plaid
 
-Package: `@ottoai/zuno-plaid`
+Entry point: `@ottoai/zuno/plaid`
 
 Current alpha capabilities:
 
@@ -110,7 +110,7 @@ Exit conditions:
 
 ## Discovery: HoneyBook
 
-Package: `@ottoai/zuno-honeybook`
+Entry point: `@ottoai/zuno/honeybook`
 
 Purpose:
 
@@ -176,7 +176,7 @@ Self-hosted applications must not require these services.
 
 - `0.1.x` stabilizes the shared packages and QuickBooks.
 - `0.2.x` expands QuickBooks operations and compatibility tooling.
-- `0.3.x` introduces Plaid.
+- `0.3.x` combines all packages into one package and includes the Plaid alpha.
 - A later `0.x` release can introduce HoneyBook after discovery.
 - `1.0.0` requires stable contracts across at least two provider categories.
 
@@ -185,5 +185,4 @@ Self-hosted applications must not require these services.
 1. Complete the QuickBooks stable-release observation period.
 2. Publish a QuickBooks OAuth example application.
 3. Validate the Plaid provider in Sandbox.
-4. Publish the first Plaid alpha package.
-5. Start the HoneyBook API-access assessment.
+4. Start the HoneyBook API-access assessment.

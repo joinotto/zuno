@@ -1,8 +1,35 @@
 # Changelog
 
-This file records repository-wide changes. Each published package also has its own changelog.
+## 0.3.0
 
-## Unreleased
+### Minor Changes
+
+- Publish one package. `@ottoai/zuno` now contains the QuickBooks, Plaid, OAuth, and testing code.
+
+  Replace the import paths. The exported names are the same:
+
+  - `@ottoai/zuno-quickbooks` is `@ottoai/zuno/quickbooks`.
+  - `@ottoai/zuno-quickbooks/compatibility` is `@ottoai/zuno/quickbooks`.
+  - `@ottoai/zuno-plaid` is `@ottoai/zuno/plaid`.
+  - `@ottoai/zuno-oauth` is `@ottoai/zuno/oauth`.
+  - `@ottoai/zuno-testing` is `@ottoai/zuno/testing`.
+
+  Then remove the old packages. They receive no more updates.
+
+### Patch Changes
+
+- 5e40a8e: Keep the accounts and securities from every page in `syncAllTransactions`,
+  `getAllTransactions`, and `getAllInvestmentTransactions`. The result contained only the records of
+  the last page.
+
+## 0.2.0 - 2026-12-28
+
+The separate packages recorded this release. See the changelogs of the
+[core](./docs/changelogs/core.md), [QuickBooks](./docs/changelogs/quickbooks.md),
+[Plaid](./docs/changelogs/plaid.md), [OAuth](./docs/changelogs/oauth.md), and
+[testing](./docs/changelogs/testing.md) packages.
+
+## 0.1.2 - 2026-10-27
 
 ### Added
 

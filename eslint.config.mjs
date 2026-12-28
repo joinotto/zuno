@@ -14,7 +14,7 @@ export default tseslint.config(
     files: ['**/*.ts'],
     languageOptions: {
       parserOptions: {
-        project: './tsconfig.eslint.json',
+        project: './tsconfig.json',
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -42,8 +42,8 @@ export default tseslint.config(
   },
   {
     files: [
-      'providers/quickbooks/src/compatibility/**/*.ts',
-      'providers/quickbooks/test/compatibility.test.ts',
+      'src/providers/quickbooks/compatibility/**/*.ts',
+      'test/providers/quickbooks/compatibility.test.ts',
     ],
     rules: {
       '@typescript-eslint/array-type': 'off',

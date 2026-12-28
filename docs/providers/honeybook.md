@@ -2,9 +2,9 @@
 
 ## Status
 
-Discovery. The package is not published.
+Discovery. The provider is not published.
 
-Proposed package: `@ottoai/zuno-honeybook`
+Proposed entry point: `@ottoai/zuno/honeybook`
 
 ## Purpose
 

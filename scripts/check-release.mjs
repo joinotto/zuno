@@ -1,53 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import console from 'node:console'
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { join } from 'node:path'
 import process from 'node:process'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath, URL } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const packageDirectories = await findPackageDirectories()
-const rootPackage = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+const packageData = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 const releaseWorkflow = await readFile(join(root, '.github/workflows/release.yml'), 'utf8')
 const failures = []
-const names = new Set()
 const requiredPackageFiles = [
   'LICENSE',
   'NOTICE',
   'README.md',
-  'dist/index.d.ts',
-  'dist/index.js',
   'package.json',
+  ...Object.values(packageData.exports)
+    .flatMap((entry) => Object.values(entry))
+    .map((file) => file.replace('./', '')),
 ]
 
-for (const directory of packageDirectories) {
-  const packagePath = join(directory, 'package.json')
-  const packageData = JSON.parse(await readFile(packagePath, 'utf8'))
-  const label = relative(root, directory)
-
-  check(packageData.name?.startsWith('@ottoai/'), label, 'Package name must use @ottoai.')
-  check(!names.has(packageData.name), label, 'Package name must be unique.')
-  check(packageData.version !== '0.0.0', label, 'Package version must not be 0.0.0.')
-  check(packageData.license === 'Apache-2.0', label, 'Package license must be Apache-2.0.')
-  check(packageData.type === 'module', label, 'Package type must be module.')
-  check(packageData.private !== true, label, 'Public package must not be private.')
-  check(packageData.publishConfig?.access === 'public', label, 'Package access must be public.')
-  check(
-    packageData.repository?.url === 'https://github.com/joinotto/zuno',
-    label,
-    'Package repository URL must match the trusted publisher repository.',
-  )
-  check(packageData.exports?.['.'] !== undefined, label, 'Package must export its main entry.')
-
-  if (typeof packageData.name === 'string') {
-    names.add(packageData.name)
-  }
-
-  validateTarball(directory, label)
-}
+check(packageData.name === '@ottoai/zuno', 'package.json', 'Package name must be @ottoai/zuno.')
+check(packageData.version !== '0.0.0', 'package.json', 'Package version must not be 0.0.0.')
+check(packageData.license === 'Apache-2.0', 'package.json', 'Package license must be Apache-2.0.')
+check(packageData.type === 'module', 'package.json', 'Package type must be module.')
+check(packageData.private !== true, 'package.json', 'Public package must not be private.')
+check(
+  packageData.publishConfig?.access === 'public',
+  'package.json',
+  'Package access must be public.',
+)
+check(
+  packageData.repository?.url === 'https://github.com/joinotto/zuno',
+  'package.json',
+  'Package repository URL must match the trusted publisher repository.',
+)
+check(packageData.exports['.'] !== undefined, 'package.json', 'Package must export its main entry.')
+validateTarball()
 
 check(
   /^\s+NPM_CONFIG_PROVENANCE:\s+true\s*$/mu.test(releaseWorkflow),
@@ -70,7 +61,7 @@ check(
   'Release workflow must not configure token-based npm authentication.',
 )
 check(
-  rootPackage.scripts?.release === 'pnpm build && node scripts/publish-packages.mjs',
+  packageData.scripts?.release === 'pnpm build && node scripts/publish-package.mjs',
   'package.json',
   'Release script must use the direct npm publisher.',
 )
@@ -80,29 +71,13 @@ if (failures.length > 0) {
   console.error(failures.join('\n'))
   process.exitCode = 1
 } else {
-  console.log(`Release validation passed for ${packageDirectories.length} packages.`)
+  console.log(`Release validation passed for ${packageData.name}@${packageData.version}.`)
 }
 
-async function findPackageDirectories() {
-  const directories = []
-
-  for (const parent of ['packages', 'providers']) {
-    const parentPath = resolve(root, parent)
-    const entries = await readdir(parentPath, { withFileTypes: true })
-
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        directories.push(join(parentPath, entry.name))
-      }
-    }
-  }
-
-  return directories
-}
-
-function validateTarball(directory, label) {
+function validateTarball() {
+  const label = 'package'
   const result = spawnSync('npm', ['pack', '--dry-run', '--ignore-scripts', '--json'], {
-    cwd: directory,
+    cwd: root,
     encoding: 'utf8',
     env: {
       ...process.env,

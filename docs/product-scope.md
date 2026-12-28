@@ -24,16 +24,15 @@ webhooks.
 
 ### Multi-Provider Products
 
-These products install multiple Zuno provider packages. They own the application data model.
+These products use multiple Zuno providers. They own the application data model.
 
 ### Provider Maintainers
 
-Provider maintainers add or maintain one provider package. They use the Zuno test and release
-process.
+Provider maintainers add or maintain one provider. They use the Zuno test and release process.
 
 ### Integration Platform Teams
 
-Integration platforms use provider packages while retaining their databases, queues, and application
+Integration platforms use Zuno providers while retaining their databases, queues, and application
 models.
 
 ## Supported Use Cases
@@ -99,8 +98,8 @@ store production tokens by default. Zuno does not guarantee unsupported provider
 ## Product Decisions
 
 1. Use provider-native public APIs.
-2. Keep shared packages category-neutral.
-3. Keep persistence outside provider packages.
+2. Keep shared code category-neutral.
+3. Keep persistence outside providers.
 4. Use capability manifests for discovery.
 5. Use adapters only for explicit compatibility needs.
 6. Build QuickBooks first.
@@ -114,8 +113,8 @@ The maintainers approved these decisions:
 1. Use the Apache License 2.0.
 2. Use the `@ottoai` npm scope.
 3. Publish only the clean Zuno repository history.
-4. Support Node.js 22.18.0 or later for the `0.1` and `0.2` release lines.
-5. Maintain QuickBooks `0.2` as a stable API with the `community` support level.
+4. Support Node.js 22.18.0 or later for the `0.x` release line.
+5. Maintain QuickBooks as a stable API with the `community` support level.
 6. Send private security reports to `security@joinotto.com`.
 7. Use the `ottoai` npm organization for package ownership.
 
