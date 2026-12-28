@@ -135,6 +135,11 @@ The consuming application must control which tenants and accounts can create pro
 Applications must create a new Link token with the Item access token. Applications own the user
 experience and connection status.
 
+## Retries
+
+The client retries operations that only read data. It does not retry operations that change data,
+such as `removeItem()`. Set `retry: { maxAttempts: 1 }` to disable retries.
+
 ## Webhook Verification
 
 Use `verifyWebhook()` with the exact raw request body and `Plaid-Verification` header.

@@ -14,6 +14,7 @@ import {
   mapReport,
   mapTransactionReport,
 } from './qbo-mapper/index.js'
+import { decodeTransactionLegId } from './qbo-mapper/transaction-id.js'
 import type {
   AccountQueryParams,
   AccountingAccount,
@@ -47,6 +48,9 @@ const transactionEntities = [
   'CreditMemo',
   'JournalEntry',
 ] as const
+// The debit and credit columns give the direction of each ledger row.
+const reportLedgerColumns = 'txn_type,doc_num,subt_nat_amount,debt_amt,credit_amt'
+const transactionLedgerColumns = `tx_date,name,memo,split_acc,${reportLedgerColumns}`
 /** Entities that QuickBooks returns under a different name than it queries. */
 const responseKeys: Readonly<Record<string, string>> = {
   CreditCardPayment: 'CreditCardPaymentTxn',
@@ -87,10 +91,17 @@ export class QuickBooksAccountingClient {
       }
     }
 
-    this.#transactionQueryConcurrency = Math.max(
-      1,
-      options.transactionQueryConcurrency ?? DEFAULT_CONCURRENCY,
-    )
+    this.#transactionQueryConcurrency = options.transactionQueryConcurrency ?? DEFAULT_CONCURRENCY
+
+    if (
+      !Number.isInteger(this.#transactionQueryConcurrency) ||
+      this.#transactionQueryConcurrency < 1
+    ) {
+      throw new ValidationError('The transaction query concurrency must be 1 or more.', {
+        operation: 'accounting.create',
+        provider: 'quickbooks',
+      })
+    }
   }
 
   getCompanyInfo() {
@@ -140,9 +151,7 @@ export class QuickBooksAccountingClient {
         return rows.map((row) => mapContact(row, type))
       }),
     )
-    const filtered = contacts
-      .flat()
-      .filter((contact) => !params.orgId || contact.organizationId === params.orgId)
+    const filtered = contacts.flat()
     const offset = params.offset ?? 0
     return filtered.slice(offset, offset + (params.limit ?? filtered.length))
   }
@@ -197,6 +206,8 @@ export class QuickBooksAccountingClient {
       {
         body: JSON.stringify({
           ...contactToQuickBooks(contact),
+          // Without a new name, a sparse update keeps the current one.
+          DisplayName: contact.name,
           Id: decoded.id,
           SyncToken: existing.raw?.SyncToken,
           sparse: true,
@@ -270,9 +281,23 @@ export class QuickBooksAccountingClient {
       ...(query ? { query } : {}),
       ...(params.updatedGte === undefined ? {} : { updatedGte: params.updatedGte }),
     }
+    const { accounts, transactions } = await this.#listNativeTransactions(queryParams)
+    return this.#completeTransactions(
+      transactions,
+      accounts,
+      transactionReportDates(params),
+      params,
+    )
+  }
+
+  async #listNativeTransactions(queryParams: AccountQueryParams): Promise<{
+    accounts: Array<Record<string, any>>
+    transactions: AccountingTransaction[]
+  }> {
+    // Old transactions can use items and accounts that are now inactive.
     const [items, accounts] = await Promise.all([
-      this.#queryAll('Item', {}),
-      this.#queryAll('Account', {}),
+      this.#queryAll('Item', { query: includeInactiveQuery() }),
+      this.#queryAll('Account', { query: includeInactiveQuery() }),
     ])
     const entityRows: Array<Array<Record<string, any>>> = []
 
@@ -313,15 +338,40 @@ export class QuickBooksAccountingClient {
         mapNativeTransaction(transactionEntities[index] ?? '', transaction, itemAccounts),
       ),
     )
+    this.#logger.info?.(
+      Object.fromEntries(
+        transactionEntities.map((entity, index) => [entity, entityRows[index]?.length ?? 0]),
+      ),
+      'QuickBooks native transactions read.',
+    )
+    return { accounts, transactions }
+  }
+
+  /** Adds General Ledger types and missing transactions, then filters and sorts. */
+  async #completeTransactions(
+    transactions: AccountingTransaction[],
+    accounts: Array<Record<string, any>>,
+    dates: { end_date?: string; start_date?: string },
+    params: TransactionQueryParams,
+  ): Promise<AccountingTransaction[]> {
     // Accrual keeps each transaction on its own date and includes unpaid ones.
     // Without it, QuickBooks uses the preferred basis of the company.
     const generalLedger = await this.#generalLedger(
-      transactionReportDates(params),
-      { accounting_method: 'Accrual' },
+      dates,
+      { accounting_method: 'Accrual', columns: transactionLedgerColumns },
       'transactions.generalLedger',
     )
+    // The last entry wins: an active account before an inactive one, and a full
+    // name before a short name that several subaccounts can share.
+    const activeLast = [...accounts].sort(
+      (left, right) => Number(left.Active !== false) - Number(right.Active !== false),
+    )
     const accountIdsByName = new Map(
-      accounts.map((account) => [String(account.Name), String(account.Id)]),
+      ['Name', 'FullyQualifiedName'].flatMap((key) =>
+        activeLast
+          .filter((account) => account[key])
+          .map((account): [string, string] => [String(account[key]), String(account.Id)]),
+      ),
     )
     const accountTypesById = new Map(
       accounts.map((account) => [String(account.Id), String(account.AccountType ?? '')]),
@@ -333,14 +383,13 @@ export class QuickBooksAccountingClient {
     )
     const reportTypes = new Map(
       reportTransactions.flatMap((transaction) => {
-        const id = transactionId(transaction)
+        const id = decodeTransactionLegId(transaction.id)
         return id && transaction.type ? [[id, transaction.type]] : []
       }),
     )
 
     for (const transaction of transactions) {
-      const id = transactionId(transaction)
-
+      const id = decodeTransactionLegId(transaction.id)
       const reportType = id ? reportTypes.get(id) : undefined
 
       if (reportType) {
@@ -349,13 +398,13 @@ export class QuickBooksAccountingClient {
     }
 
     const nativeIds = new Set(
-      transactions.map(transactionId).filter((id): id is string => Boolean(id)),
+      transactions.map(({ id }) => decodeTransactionLegId(id)).filter(Boolean),
     )
     const reportFallback = [
       ...new Map(
         reportTransactions
           .filter((transaction) => {
-            const id = transactionId(transaction)
+            const id = decodeTransactionLegId(transaction.id)
             return id ? !nativeIds.has(id) : false
           })
           .map((transaction) => [transaction.id, transaction]),
@@ -369,13 +418,14 @@ export class QuickBooksAccountingClient {
           transaction.contacts?.some((contact) => contact.id === params.contactId)) &&
         (!params.accountId ||
           transaction.accountId === params.accountId ||
-          transaction.splitAccountId === params.accountId),
+          transaction.splitAccountId === params.accountId ||
+          transaction.lineitems?.some((line) => line.accountId === params.accountId)),
     )
     filteredTransactions.sort((left, right) => {
       const result =
         params.sort === 'id'
-          ? String(transactionId(left) ?? '').localeCompare(
-              String(transactionId(right) ?? ''),
+          ? (decodeTransactionLegId(left.id) ?? '').localeCompare(
+              decodeTransactionLegId(right.id) ?? '',
               undefined,
               { numeric: true },
             )
@@ -388,9 +438,6 @@ export class QuickBooksAccountingClient {
     })
     this.#logger.info?.(
       {
-        entities: Object.fromEntries(
-          transactionEntities.map((entity, index) => [entity, entityRows[index]?.length ?? 0]),
-        ),
         mappedTransactions: filteredTransactions.length,
         reportFallbackTransactions: reportFallback.length,
       },
@@ -402,7 +449,23 @@ export class QuickBooksAccountingClient {
   }
 
   async getTransaction(id: string): Promise<AccountingTransaction> {
-    const transactions = await this.listTransactions({ limit: 10_000 })
+    const nativeId = decodeTransactionLegId(id)
+
+    if (!nativeId) {
+      throw notFound('Transaction not found.', 'transactions.get')
+    }
+
+    const native = await this.#listNativeTransactions({
+      query: `Id = '${escapeQueryValue(nativeId)}'`,
+    })
+    // A transaction that only the ledger has gives no date to search.
+    const day = native.transactions[0]?.transactionAt?.toISOString().slice(0, 10)
+    const transactions = await this.#completeTransactions(
+      native.transactions,
+      native.accounts,
+      day ? { end_date: day, start_date: day } : reportDates({}, 'transactions.get'),
+      {},
+    )
     const transaction = transactions.find((item) => item.id === id)
 
     if (!transaction) {
@@ -454,16 +517,16 @@ export class QuickBooksAccountingClient {
     return this.#listReport('TrialBalance', params)
   }
 
-  async getProfitLoss(id: string) {
-    return this.#getReportById(await this.listProfitLoss(), id)
+  getProfitLoss(id: string) {
+    return this.#getReport('ProfitAndLoss', id)
   }
 
-  async getBalanceSheet(id: string) {
-    return this.#getReportById(await this.listBalanceSheet(), id)
+  getBalanceSheet(id: string) {
+    return this.#getReport('BalanceSheet', id)
   }
 
-  async getCashFlow(id: string) {
-    return this.#getReportById(await this.listCashFlow(), id)
+  getCashFlow(id: string) {
+    return this.#getReport('CashFlow', id)
   }
 
   listGroupedProfitLoss(
@@ -494,7 +557,10 @@ export class QuickBooksAccountingClient {
   }
 
   async #queryAll(entity: string, params: AccountQueryParams): Promise<Array<Record<string, any>>> {
-    const pageSize = Math.min(params.limit ?? MAX_PAGE_SIZE, this.#pageSizes[entity] ?? MAX_PAGE_SIZE)
+    const pageSize = Math.min(
+      params.limit ?? MAX_PAGE_SIZE,
+      this.#pageSizes[entity] ?? MAX_PAGE_SIZE,
+    )
     let startPosition = (params.offset ?? 0) + 1
     const rows: Array<Record<string, any>> = []
 
@@ -537,7 +603,7 @@ export class QuickBooksAccountingClient {
         `reports.${name}`,
       ),
       params.includeTransactionIds && (name === 'ProfitAndLoss' || name === 'CashFlow')
-        ? this.#generalLedger(dates, {}, 'reports.generalLedger')
+        ? this.#generalLedger(dates, { columns: reportLedgerColumns }, 'reports.generalLedger')
         : Promise.resolve(undefined),
     ])
     const transactionIdsByAccount = generalLedger
@@ -584,7 +650,17 @@ export class QuickBooksAccountingClient {
     )
   }
 
-  #getReportById(reports: AccountingReport[], id: string): AccountingReport {
+  /** A report ID contains the report name and its period, so both are read again. */
+  async #getReport(name: string, id: string): Promise<AccountingReport> {
+    const [reportName, start = '', end = ''] = id.split(':')
+    const isPeriod = [start, end].every((date) => /^\d{4}-\d{2}-\d{2}$/u.test(date))
+    const reports =
+      reportName === name
+        ? await this.#listReport(
+            name,
+            isPeriod ? { endLt: shiftDate(end, 1), startGte: start } : {},
+          )
+        : []
     const report = reports.find((candidate) => candidate.id === id)
 
     if (!report) {
@@ -663,12 +739,12 @@ function includeInactiveQuery(query?: string): string {
 }
 
 function previousDate(value?: string): string | undefined {
-  if (!value) {
-    return undefined
-  }
+  return value ? shiftDate(value, -1) : undefined
+}
 
+function shiftDate(value: string, days: number): string {
   const result = new Date(`${value.slice(0, 10)}T00:00:00.000Z`)
-  result.setUTCDate(result.getUTCDate() - 1)
+  result.setUTCDate(result.getUTCDate() + days)
   return result.toISOString().slice(0, 10)
 }
 
@@ -710,18 +786,6 @@ function reportDates(
   return {
     ...(endDate === undefined ? {} : { end_date: endDate }),
     ...(startDate === undefined ? {} : { start_date: startDate }),
-  }
-}
-
-function transactionId(transaction: AccountingTransaction): string | undefined {
-  if (!transaction.id) {
-    return undefined
-  }
-
-  try {
-    return String(JSON.parse(Buffer.from(transaction.id, 'base64').toString('utf8')).id)
-  } catch {
-    return undefined
   }
 }
 

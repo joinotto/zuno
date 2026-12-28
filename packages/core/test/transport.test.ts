@@ -263,4 +263,142 @@ describe('transport', () => {
       }),
     ).rejects.toBeInstanceOf(TimeoutError)
   })
+
+  it('applies the timeout to the response body', async () => {
+    const transport = createTransport({
+      baseUrl: 'https://example.test',
+      fetch: async (_input, init) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              init?.signal?.addEventListener('abort', () => {
+                controller.error(init.signal?.reason)
+              })
+            },
+          }),
+        ),
+      provider: 'test',
+      retry: { maxAttempts: 1 },
+      timeoutMs: 5,
+    })
+
+    await expect(
+      transport.request({ operation: 'accounts.list', path: '/accounts' }),
+    ).rejects.toBeInstanceOf(TimeoutError)
+  })
+
+  it('does not repeat a cancelled request', async () => {
+    const controller = new AbortController()
+    const fetchImplementation = vi.fn<typeof fetch>().mockImplementation(async () => {
+      controller.abort()
+      throw new Error('aborted')
+    })
+    const transport = createTransport({
+      baseUrl: 'https://example.test',
+      fetch: fetchImplementation,
+      provider: 'test',
+      retry: { baseDelayMs: 0 },
+    })
+    const request = {
+      init: { signal: controller.signal },
+      operation: 'accounts.list',
+      path: '/accounts',
+    }
+
+    await expect(transport.request(request)).rejects.toMatchObject({
+      message: 'The provider request was cancelled.',
+      retryable: false,
+    })
+    await expect(transport.request(request)).rejects.toBeInstanceOf(ConnectionError)
+    expect(fetchImplementation).toHaveBeenCalledOnce()
+  })
+
+  it('stops waiting for a retry when the caller cancels', async () => {
+    const controller = new AbortController()
+    const transport = createTransport({
+      baseUrl: 'https://example.test',
+      fetch: async () => new Response('busy', { status: 503 }),
+      hooks: { onRetry: () => void setTimeout(() => controller.abort(), 1) },
+      provider: 'test',
+      retry: { baseDelayMs: 60_000, maxDelayMs: 60_000 },
+    })
+
+    await expect(
+      transport.request({
+        init: { signal: controller.signal },
+        operation: 'accounts.list',
+        path: '/accounts',
+      }),
+    ).rejects.toMatchObject({ message: 'The provider request was cancelled.' })
+  })
+
+  it('does not repeat a request when application code fails', async () => {
+    const failure = new Error('application defect')
+    const fail = () => {
+      throw failure
+    }
+    const fetchImplementation = vi.fn<typeof fetch>(async () => new Response('ready'))
+    const createTestTransport = (hooks = {}) =>
+      createTransport({
+        baseUrl: 'https://example.test',
+        fetch: fetchImplementation,
+        hooks,
+        provider: 'test',
+      })
+    const request = { operation: 'health.get', path: '/health' }
+
+    await expect(createTestTransport({ onResponse: fail }).request(request)).rejects.toBe(failure)
+    await expect(createTestTransport().request({ ...request, parse: fail })).rejects.toBe(failure)
+    expect(fetchImplementation).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps default headers on the provider origin', async () => {
+    const fetchImplementation = vi.fn<typeof fetch>(async () => new Response('ready'))
+    const transport = createTransport({
+      baseUrl: 'https://example.test',
+      defaultHeaders: { authorization: 'Bearer secret' },
+      fetch: fetchImplementation,
+      provider: 'test',
+    })
+
+    await transport.request({ operation: 'a', path: 'https://example.test/a' })
+    await transport.request({ operation: 'b', path: 'https://other.test/b' })
+
+    expect(
+      fetchImplementation.mock.calls.map(([, init]) =>
+        new Headers(init?.headers).get('authorization'),
+      ),
+    ).toEqual(['Bearer secret', null])
+  })
+
+  it('marks only repeatable failures as retryable', async () => {
+    const send = (status: number, init?: RequestInit) =>
+      createTransport({
+        baseUrl: 'https://example.test',
+        fetch: async () => new Response('', { status }),
+        provider: 'test',
+        retry: { maxAttempts: 1 },
+      }).request({ operation: 'contacts.write', path: '/contacts', ...(init ? { init } : {}) })
+    const post = { method: 'POST' }
+
+    await expect(send(503)).rejects.toMatchObject({ retryable: true })
+    await expect(send(503, post)).rejects.toMatchObject({ retryable: false })
+    await expect(send(429, post)).rejects.toMatchObject({ retryable: true })
+  })
+
+  it('does not retry before the provider allows it', async () => {
+    const fetchImplementation = vi.fn<typeof fetch>(
+      async () => new Response('', { headers: { 'retry-after': '60' }, status: 429 }),
+    )
+    const transport = createTransport({
+      baseUrl: 'https://example.test',
+      fetch: fetchImplementation,
+      provider: 'test',
+    })
+
+    await expect(
+      transport.request({ operation: 'accounts.list', path: '/accounts' }),
+    ).rejects.toMatchObject({ retryAfterMs: 60_000 })
+    expect(fetchImplementation).toHaveBeenCalledOnce()
+  })
 })

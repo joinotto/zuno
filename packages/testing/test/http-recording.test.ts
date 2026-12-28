@@ -74,6 +74,23 @@ describe('HTTP recording', () => {
     expect(recordings[0]?.request.body).toBeUndefined()
     expect(recordings[0]?.response.body).toBeUndefined()
   })
+
+  it('redacts provider secrets in headers', async () => {
+    const recordings: HttpRecording[] = []
+    const fetch = createRecordingFetch({
+      fetch: async () => Response.json({}),
+      onRecord: (recording) => void recordings.push(recording),
+    })
+
+    await fetch('https://provider.test', {
+      headers: { 'plaid-client-id': 'client', 'plaid-secret': 'secret' },
+    })
+
+    expect(recordings[0]?.request.headers).toMatchObject({
+      'plaid-client-id': 'client',
+      'plaid-secret': '[REDACTED]',
+    })
+  })
 })
 
 describe('HTTP replay', () => {

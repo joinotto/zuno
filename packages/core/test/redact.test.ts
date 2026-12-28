@@ -33,4 +33,16 @@ describe('redact', () => {
     expect(redact('visible')).toBe('visible')
     expect(redact([{ password: 'secret' }, null])).toEqual([{ password: '[REDACTED]' }, null])
   })
+
+  it('redacts provider tokens and keeps QuickBooks sync tokens', () => {
+    expect(
+      redact({ SyncToken: '3', link_token: 'a', public_token: 'b', secret: 'c', token: 'd' }),
+    ).toEqual({
+      SyncToken: '3',
+      link_token: '[REDACTED]',
+      public_token: '[REDACTED]',
+      secret: '[REDACTED]',
+      token: '[REDACTED]',
+    })
+  })
 })

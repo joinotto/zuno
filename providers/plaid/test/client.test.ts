@@ -218,4 +218,24 @@ describe('PlaidClient', () => {
     expect(result.next_cursor).toBe('final-cursor')
     expect(requests).toBe(3)
   })
+
+  it('retries read operations but not write operations', async () => {
+    let requests = 0
+    const client = new PlaidClient({
+      clientId: 'client-id',
+      environment: 'sandbox',
+      fetch: async () => {
+        requests += 1
+        return Response.json({ error_code: 'RATE_LIMIT' }, { status: 429 })
+      },
+      retry: { baseDelayMs: 0, maxAttempts: 3 },
+      secret: 'secret',
+    })
+    const expected = { isRateLimit: true, retryable: true }
+
+    await expect(client.getAccounts({ access_token: 'token' })).rejects.toMatchObject(expected)
+    expect(requests).toBe(3)
+    await expect(client.removeItem({ access_token: 'token' })).rejects.toMatchObject(expected)
+    expect(requests).toBe(4)
+  })
 })

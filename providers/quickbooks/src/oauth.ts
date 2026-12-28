@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { AuthenticationError, ProviderApiError } from '@ottoai/zuno'
+import {
+  AuthenticationError,
+  ConnectionError,
+  parseRetryAfter,
+  ProviderApiError,
+  RateLimitError,
+  redact,
+  TimeoutError,
+} from '@ottoai/zuno'
 import type { QuickBooksOAuthConfig, QuickBooksRecord, QuickBooksTokenSet } from './types.js'
 
 const authorizeUrl = 'https://appcenter.intuit.com/connect/oauth2'
@@ -51,58 +59,18 @@ export class QuickBooksOAuth {
   }
 
   async revoke(token: string): Promise<void> {
-    const response = await this.#fetch(revokeUrl, {
-      body: JSON.stringify({ token }),
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Basic ${this.#credentials()}`,
-        'Content-Type': 'application/json',
-      },
-      method: 'POST',
-      signal: AbortSignal.timeout(this.#config.timeoutMs ?? 30_000),
-    })
-
-    if (!response.ok) {
-      throw new ProviderApiError('QuickBooks token revocation failed.', {
-        body: await parseBody(response),
-        operation: 'oauth.revoke',
-        provider: 'quickbooks',
-        status: response.status,
-      })
-    }
+    await this.#send(revokeUrl, JSON.stringify({ token }), 'application/json', 'oauth.revoke')
   }
 
   async #requestToken(body: URLSearchParams, operation: string): Promise<QuickBooksTokenSet> {
-    const response = await this.#fetch(tokenUrl, {
-      body,
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Basic ${this.#credentials()}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      method: 'POST',
-      signal: AbortSignal.timeout(this.#config.timeoutMs ?? 30_000),
-    })
-    const payload = await parseBody(response)
-
-    if (!response.ok) {
-      throw new AuthenticationError(
-        stringValue(payload.error_description ?? payload.error, 'QuickBooks OAuth request failed.'),
-        {
-          body: payload,
-          operation,
-          provider: 'quickbooks',
-          status: response.status,
-        },
-      )
-    }
+    const payload = await this.#send(tokenUrl, body, 'application/x-www-form-urlencoded', operation)
 
     const accessToken = stringValue(payload.access_token)
     const refreshToken = stringValue(payload.refresh_token)
 
     if (accessToken === '' || refreshToken === '') {
       throw new AuthenticationError('QuickBooks returned an incomplete token response.', {
-        body: payload,
+        body: redact(payload),
         operation,
         provider: 'quickbooks',
         status: 502,
@@ -125,6 +93,68 @@ export class QuickBooksOAuth {
         .split(' ')
         .filter((scope) => scope !== ''),
     }
+  }
+
+  async #send(
+    url: string,
+    body: string | URLSearchParams,
+    contentType: string,
+    operation: string,
+  ): Promise<QuickBooksRecord> {
+    // An authorization code works only once, so its exchange is not repeatable.
+    const repeatable = operation !== 'oauth.exchangeCode'
+    let response: Response
+    let payload: QuickBooksRecord
+
+    try {
+      response = await this.#fetch(url, {
+        body,
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Basic ${this.#credentials()}`,
+          'Content-Type': contentType,
+        },
+        method: 'POST',
+        signal: AbortSignal.timeout(this.#config.timeoutMs ?? 30_000),
+      })
+      payload = await parseBody(response)
+    } catch (error) {
+      const Failure =
+        error instanceof DOMException && error.name === 'TimeoutError'
+          ? TimeoutError
+          : ConnectionError
+      throw new Failure('The QuickBooks OAuth request failed.', {
+        cause: error,
+        operation,
+        provider: 'quickbooks',
+        retryable: repeatable,
+      })
+    }
+
+    if (response.ok) {
+      return payload
+    }
+
+    const { status } = response
+    const isTemporary = status === 408 || status >= 500
+    // A temporary failure says nothing about the credentials of the user.
+    const Failure =
+      status === 429
+        ? RateLimitError
+        : isTemporary || operation === 'oauth.revoke'
+          ? ProviderApiError
+          : AuthenticationError
+    throw new Failure(
+      stringValue(payload.error_description ?? payload.error, 'QuickBooks OAuth request failed.'),
+      {
+        body: redact(payload),
+        operation,
+        provider: 'quickbooks',
+        retryable: status === 429 || (isTemporary && repeatable),
+        retryAfterMs: parseRetryAfter(response.headers.get('retry-after')),
+        status,
+      },
+    )
   }
 
   #credentials(): string {

@@ -168,7 +168,7 @@ describe('QuickBooksAccountingClient', () => {
     await expect(accounting.listDeletedTransactionIds('2026-10-01T00:00:00.000Z')).resolves.toEqual(
       ['deleted-1', 'deleted-2'],
     )
-    expect(logs).toHaveLength(2)
+    expect(logs).toHaveLength(4)
   })
 
   it('maps not-found and invalid provider responses', async () => {
@@ -232,7 +232,6 @@ describe('QuickBooksAccountingClient', () => {
       accounting.listContacts({
         limit: 1,
         offset: 1,
-        orgId: 'missing-org',
         type: 'CUSTOMER',
         updatedGte: '2026-01-01T00:00:00.000Z',
       }),
@@ -515,6 +514,90 @@ describe('QuickBooksAccountingClient', () => {
       changed.getGeneralLedger({ endLt: '2026-01-05', startGte: '2026-01-01' }),
     ).rejects.toThrow('changed')
   })
+
+  it('reads the direction from the ledger debit and credit columns', async () => {
+    const accounting = createAccountingClient(
+      [],
+      undefined,
+      {
+        Account: [
+          { AccountType: 'Bank', Id: 'bank-1', Name: 'Checking' },
+          { AccountType: 'Income', Id: 'income-1', Name: 'Sales' },
+          { AccountType: 'Bank', Active: false, Id: 'old-1', Name: 'Old Bank' },
+        ],
+        Purchase: [],
+      },
+      (request) =>
+        isLedger(new URL(request.url))
+          ? Response.json(
+              postingLedger([
+                ['bank-1', 'Deposit', 'deposit-1', 'Sales', '100', ''],
+                ['income-1', 'Deposit', 'deposit-1', 'Checking', '', '100'],
+                ['income-1', 'Credit Memo', 'memo-1', 'Old Bank', '5', ''],
+              ]),
+            )
+          : undefined,
+    )
+
+    const transactions = await accounting.listTransactions({ order: 'asc', sort: 'id' })
+
+    expect(
+      transactions.map(({ accountId, contacts, totalAmount }) => [
+        accountId,
+        totalAmount,
+        contacts?.[0]?.isCustomer ?? false,
+      ]),
+    ).toEqual([
+      ['income-1', -100, false],
+      ['bank-1', 100, false],
+      ['old-1', -5, true],
+      ['income-1', 5, true],
+    ])
+  })
+
+  it('finds one transaction by its ID', async () => {
+    const requests: Request[] = []
+    const accounting = createAccountingClient(requests)
+    const [transaction] = await accounting.listTransactions()
+    requests.length = 0
+
+    await expect(accounting.getTransaction(transaction?.id ?? '')).resolves.toMatchObject({
+      id: transaction?.id,
+    })
+    expect(reportRequests(requests)).toEqual([['GeneralLedger', '2026-10-01', '2026-10-01']])
+
+    const ledgerOnly = createAccountingClient(requests, undefined, { Purchase: [] })
+    requests.length = 0
+    await expect(ledgerOnly.getTransaction(transaction?.id ?? '')).resolves.toMatchObject({
+      id: transaction?.id,
+    })
+    expect(reportRequests(requests)[0]?.[1]).toBe('1900-01-01')
+  })
+
+  it('reads a report again for the period in its ID', async () => {
+    const requests: Request[] = []
+    const accounting = createAccountingClient(requests)
+
+    await accounting.getProfitLoss('ProfitAndLoss:2026-01-01:2026-12-31')
+    expect(reportRequests(requests)).toEqual([['ProfitAndLoss', '2026-01-01', '2026-12-31']])
+    await expect(
+      accounting.getCashFlow('ProfitAndLoss:2026-01-01:2026-12-31'),
+    ).rejects.toBeInstanceOf(ProviderApiError)
+  })
+
+  it('keeps the display name when a patch does not change it', async () => {
+    const accounting = createAccountingClient([])
+    const contact = await accounting.patchContact('vendor-1', { companyName: 'New Company' })
+
+    expect(contact.raw).toMatchObject({ CompanyName: 'New Company' })
+    expect(contact.raw).not.toHaveProperty('DisplayName')
+  })
+
+  it.each([0, 1.5, Number.NaN])('rejects a concurrency of %s', (transactionQueryConcurrency) => {
+    expect(() =>
+      createAccountingClient([], undefined, {}, undefined, { transactionQueryConcurrency }),
+    ).toThrow(ValidationError)
+  })
 })
 
 const cutOffMessage = 'Unable to display more data. Please reduce the date range.'
@@ -533,6 +616,44 @@ function ledger(rows: string[][], header: Record<string, string> = {}) {
       ...header,
     },
     Rows: { Row: rows.map((cells) => ({ ColData: cells.map((value) => ({ value })) })) },
+  }
+}
+
+/** Rows: account ID, type, transaction ID, split account, debit, credit. */
+function postingLedger(rows: [string, string, string, string, string, string][]) {
+  return {
+    Columns: {
+      Column: [
+        { ColTitle: 'Date', ColType: 'tx_date' },
+        { ColTitle: 'Transaction Type', ColType: 'txn_type' },
+        { ColTitle: 'Name', ColType: 'name' },
+        { ColTitle: 'Split', ColType: 'split_acc' },
+        ...['subt_nat_amount', 'debt_amt', 'credit_amt'].map((Value) => ({
+          ColType: 'Money',
+          MetaData: [{ Name: 'ColKey', Value }],
+        })),
+      ],
+    },
+    Rows: {
+      Row: rows.map(([accountId, type, id, split, debit, credit]) => ({
+        Header: { ColData: [{ id: accountId, value: accountId }] },
+        Rows: {
+          Row: [
+            {
+              ColData: [
+                { value: '2026-10-01' },
+                { id, value: type },
+                { id: 'name-1', value: 'Name' },
+                { value: split },
+                { value: debit || credit },
+                { value: debit },
+                { value: credit },
+              ],
+            },
+          ],
+        },
+      })),
+    },
   }
 }
 

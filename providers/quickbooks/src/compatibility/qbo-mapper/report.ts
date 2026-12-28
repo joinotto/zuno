@@ -68,7 +68,7 @@ function reportSections(
   }))
 }
 
-function columnKey(column: Record<string, any>): unknown {
+export function columnKey(column: Record<string, any>): string | undefined {
   return column.MetaData?.find((metadata: Record<string, any>) => metadata.Name === 'ColKey')?.Value
 }
 
@@ -88,8 +88,9 @@ export function mapGeneralLedgerTransactionIdsByAccount(
   const transactionTypeIndex = columnIndex(columns, ['Transaction Type', 'txn_type'])
   const documentNumberIndex = columnIndex(columns, ['Num', 'doc_num'])
   const amountIndex = columnIndex(columns, ['Amount', 'Money', 'subt_nat_amount', 'amount'])
-  const result = new Map<string, string[]>()
-  const seen = new Map<string, Set<string>>()
+  const debitIndex = columnIndex(columns, ['Debit', 'debt_amt'])
+  const creditIndex = columnIndex(columns, ['Credit', 'credit_amt'])
+  const result = new Map<string, Set<string>>()
 
   const collect = (rows: Record<string, any>[] = [], sectionAccountId?: string): void => {
     for (const row of rows) {
@@ -104,20 +105,22 @@ export function mapGeneralLedgerTransactionIdsByAccount(
             '',
         )
         const amount = numeric(row.ColData[amountIndex]?.value)
+        const netDebit =
+          numeric(row.ColData[debitIndex]?.value) - numeric(row.ColData[creditIndex]?.value)
 
-        if (transactionId && amount) {
-          const encoded = encodeTransactionLegId(
-            amount < 0 ? 'debit' : 'credit',
-            transactionId,
-            Math.abs(amount),
+        if (transactionId && (netDebit || amount)) {
+          const ids = result.get(accountId) ?? new Set<string>()
+          // The debit and credit columns give the same leg ID as a transaction.
+          ids.add(
+            netDebit
+              ? encodeTransactionLegId(netDebit > 0 ? 'debit' : 'credit', transactionId, netDebit)
+              : encodeTransactionLegId(
+                  amount < 0 ? 'debit' : 'credit',
+                  transactionId,
+                  Math.abs(amount),
+                ),
           )
-          const accountSeen = seen.get(accountId) ?? new Set<string>()
-
-          if (!accountSeen.has(encoded)) {
-            accountSeen.add(encoded)
-            seen.set(accountId, accountSeen)
-            result.set(accountId, [...(result.get(accountId) ?? []), encoded])
-          }
+          result.set(accountId, ids)
         }
       }
 
@@ -126,7 +129,7 @@ export function mapGeneralLedgerTransactionIdsByAccount(
   }
 
   collect(report.Rows?.Row)
-  return result
+  return new Map([...result].map(([accountId, ids]) => [accountId, [...ids]]))
 }
 
 function pnlSections(

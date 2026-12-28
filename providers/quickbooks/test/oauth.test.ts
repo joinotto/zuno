@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { AuthenticationError, ProviderApiError } from '@ottoai/zuno'
+import {
+  AuthenticationError,
+  ConnectionError,
+  ProviderApiError,
+  RateLimitError,
+  TimeoutError,
+} from '@ottoai/zuno'
 import { describe, expect, it } from 'vitest'
 import { QuickBooksOAuth } from '../src/oauth.js'
 
@@ -117,5 +123,45 @@ describe('QuickBooksOAuth', () => {
 
     await expect(successful.revoke('refresh-token')).resolves.toBeUndefined()
     await expect(failing.revoke('refresh-token')).rejects.toBeInstanceOf(ProviderApiError)
+  })
+
+  it('separates temporary failures from rejected credentials', async () => {
+    const createOAuth = (fetch: typeof globalThis.fetch) =>
+      new QuickBooksOAuth({
+        clientId: 'client-id',
+        clientSecret: 'client-secret',
+        fetch,
+        redirectUri: 'https://example.test/callback',
+      })
+    const unavailable = createOAuth(async () => new Response('', { status: 503 }))
+    const limited = createOAuth(async () => new Response('', { status: 429 }))
+    const offline = createOAuth(async () => {
+      throw new TypeError('offline')
+    })
+    const slow = createOAuth(async () => {
+      throw new DOMException('slow', 'TimeoutError')
+    })
+
+    const error: unknown = await unavailable.refresh('token').catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(ProviderApiError)
+    expect(error).not.toBeInstanceOf(AuthenticationError)
+    expect(error).toMatchObject({ retryable: true })
+    await expect(unavailable.exchangeCode('code')).rejects.toMatchObject({ retryable: false })
+    await expect(limited.refresh('token')).rejects.toBeInstanceOf(RateLimitError)
+    await expect(offline.refresh('token')).rejects.toBeInstanceOf(ConnectionError)
+    await expect(slow.refresh('token')).rejects.toBeInstanceOf(TimeoutError)
+  })
+
+  it('removes tokens from an incomplete token response error', async () => {
+    const oauth = new QuickBooksOAuth({
+      clientId: 'client-id',
+      clientSecret: 'client-secret',
+      fetch: async () => Response.json({ access_token: 'access-token' }),
+      redirectUri: 'https://example.test/callback',
+    })
+
+    await expect(oauth.refresh('token')).rejects.toMatchObject({
+      body: { access_token: '[REDACTED]' },
+    })
   })
 })

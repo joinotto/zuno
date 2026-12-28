@@ -15,6 +15,6 @@ export {
   mapReport,
   mapTransactionReport,
 } from './qbo-mapper/index.js'
-export { encodeTransactionLegId } from './qbo-mapper/transaction-id.js'
+export { decodeTransactionLegId, encodeTransactionLegId } from './qbo-mapper/transaction-id.js'
 export type { TransactionLegType } from './qbo-mapper/transaction-id.js'
 export type * from './types.js'

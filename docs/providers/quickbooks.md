@@ -43,6 +43,10 @@ same time.
 The SDK requests one forced token refresh after a `401` response. The supplied access-token function
 must persist a rotated refresh token.
 
+A temporary failure of the token endpoint is a `ProviderApiError`, `RateLimitError`, `TimeoutError`,
+or `ConnectionError`. Only an `AuthenticationError` means that QuickBooks rejected the credentials.
+Do not disconnect a user after a temporary failure.
+
 ## Date Ranges
 
 Compatibility report and transaction operations accept:
@@ -69,6 +73,9 @@ The compatibility mapper:
 - keeps source payloads in `raw`
 - keeps the QuickBooks document number in `reference`
 
+A transaction with many lines keeps `accountId` of the first line. Read `lineitems` on the debit leg
+for all accounts. When the lines do not add up to the total, `lineitems` contains only the total.
+
 The client reads the General Ledger with the accrual method. The accrual method includes unpaid
 invoices and bills.
 
@@ -87,7 +94,9 @@ The report mapper preserves report sections even when an amount is zero. This be
 goods sold, utilities, investing, and other valid sections.
 
 Set `includeTransactionIds` to add General Ledger transaction IDs to profit and loss and cash flow
-rows. The option also reads the full General Ledger.
+rows. The option also reads the full General Ledger. An ID matches the ID of a transaction leg when
+the full amount is in one account. For a split transaction, compare the results of
+`decodeTransactionLegId()`.
 
 ## General Ledger
 

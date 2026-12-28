@@ -11,12 +11,19 @@ This reference covers the stable `0.1` API. Semantic Versioning controls public 
 - `createTransport(options)` creates a Fetch-based provider transport.
 - `Transport.request(request)` returns parsed data or a full response.
 - `TransportHooks` defines request, response, retry, and error hooks.
+- `TransportRequest.safe` marks a read-only `POST` request that the transport can retry.
+- The timeout covers the response headers and the response body.
+- A cancelled request is not repeated.
+- An error in a hook or a parser reaches the caller. It does not repeat the request.
+- Default headers go only to the origin of `baseUrl`.
 - `RequestMetadata` contains status, attempts, request identifiers, and rate-limit data.
 
 ### Errors
 
 - `ZunoError` is the base error.
 - `ProviderApiError` contains provider status and response data.
+- `ZunoError.retryable` is `true` only when a repeated request is safe.
+- `ProviderApiError.retryAfterMs` contains the delay from `Retry-After`.
 - `AuthenticationError` represents status `401`.
 - `AuthorizationError` represents status `403`.
 - `RateLimitError` represents status `429`.
@@ -28,6 +35,7 @@ This reference covers the stable `0.1` API. Semantic Versioning controls public 
 
 - `createRetryPolicy(policy)` completes a partial retry policy.
 - `getRetryDelay(attempt, policy, retryAfter)` calculates a bounded delay.
+- The transport does not retry when `Retry-After` is longer than `maxDelayMs`.
 - `parseRetryAfter(value)` parses seconds or an HTTP date.
 - `iteratePages(loader)` returns an asynchronous page iterator.
 - `iterateItems(loader)` returns an asynchronous item iterator.
@@ -107,6 +115,7 @@ This reference covers the stable `0.1` API. Semantic Versioning controls public 
 - `getGeneralLedger()` returns the complete provider-native General Ledger report.
 - Grouped report operations summarize supported reports by month, quarter, year, or total.
 - Mapping exports convert approved QuickBooks payloads into the compatibility model.
+- `decodeTransactionLegId()` returns the QuickBooks transaction ID inside a leg ID.
 - `collectDeletedTransactionIds()` extracts deleted transaction IDs from CDC responses.
 
 The accounting client is optional. Provider-native applications can use `QuickBooksClient` directly.
@@ -152,5 +161,5 @@ The accounting client is optional. Provider-native applications can use `QuickBo
 - `PlaidClient.verifyWebhook()` verifies and parses a signed webhook.
 - `verifyPlaidContentHash()` verifies a downloaded Plaid file.
 - Plaid webhook guards narrow supported event types and codes.
-- `PlaidApiError` exposes Plaid error fields.
+- `PlaidApiError` exposes Plaid error fields. `isRateLimit` identifies status `429`.
 - `plaidManifest` describes implemented Plaid capabilities.
