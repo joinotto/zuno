@@ -1247,3 +1247,74 @@ describe('QuickBooks compatibility mapping', () => {
     expect(decodeTransactionLegId(ids.get('income-1')?.[0])).toBe('invoice-1')
   })
 })
+
+describe('ledger rows that name no split account', () => {
+  const cells = ['tx_date', 'txn_type', 'account_name', 'split_acc', 'debt_amt', 'credit_amt']
+  const row = (
+    id: string,
+    type: string,
+    account: string,
+    split: string,
+    debit = '',
+    credit = '',
+  ) => ({
+    ColData: ['2026-09-28', type, account, split, debit, credit].map((value, index) =>
+      index === 1 ? { id, value } : { value },
+    ),
+  })
+  const map = (rows: Array<ReturnType<typeof row>>) =>
+    mapTransactionReport(
+      {
+        Columns: {
+          Column: cells.map((Value) => ({ MetaData: [{ Name: 'ColKey', Value }] })),
+        },
+        Rows: { Row: rows },
+      },
+      new Map([
+        ['Checking', '35'],
+        ['Tax payable', '90'],
+        ['Wages', '70'],
+        ['Withholding', '91'],
+      ]),
+      new Map([['35', 'Bank']]),
+    ).map((transaction) => [
+      decodeTransactionLegId(transaction.id),
+      transaction.accountId,
+      transaction.splitAccountId,
+      transaction.totalAmount,
+    ])
+
+  it('returns a transaction with two rows', () => {
+    expect(
+      map([
+        row('124', 'Sales Tax Payment', 'Checking', '-Split-', '', '38.50'),
+        row('124', 'Sales Tax Payment', 'Tax payable', '-Split-', '38.50'),
+      ]),
+    ).toEqual([
+      ['124', '35', '90', -38.5],
+      ['124', '90', '35', 38.5],
+    ])
+  })
+
+  it('uses the bank row and the largest opposite row', () => {
+    expect(
+      map([
+        row('200', 'Payroll Check', 'Wages', '-Split-', '2000'),
+        row('200', 'Payroll Check', 'Withholding', '-Split-', '', '500'),
+        row('200', 'Payroll Check', 'Checking', '-Split-', '', '1500'),
+      ]),
+    ).toEqual([
+      ['200', '35', '70', -1500],
+      ['200', '70', '35', 1500],
+    ])
+  })
+
+  it('does not change a transaction that names a split account', () => {
+    expect(
+      map([
+        row('201', 'Expense', 'Checking', '-Split-', '', '30'),
+        row('201', 'Expense', 'Wages', 'Checking', '30'),
+      ]),
+    ).toHaveLength(2)
+  })
+})
