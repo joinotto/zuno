@@ -164,7 +164,6 @@ export interface CategoryQueryParams extends AccountQueryParams {
 }
 
 export interface ContactQueryParams extends AccountQueryParams {
-  orgId?: string
   type?: 'CUSTOMER' | 'SUPPLIER'
 }
 

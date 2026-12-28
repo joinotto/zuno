@@ -7,6 +7,7 @@ export {
   collectDeletedTransactionIds,
   contactToQuickBooks,
   decodeContactId,
+  decodeTransactionLegId,
   encodeContactId,
   encodeTransactionLegId,
   getTransactionReportDiagnostics,

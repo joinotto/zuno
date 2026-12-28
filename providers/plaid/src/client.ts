@@ -451,10 +451,11 @@ export class PlaidClient {
         },
         operation,
         path,
+        safe: isReadPath(path),
       })
     } catch (error) {
       if (error instanceof ProviderApiError && isPlaidErrorBody(error.body)) {
-        throw new PlaidApiError(error.body, error.status, operation)
+        throw new PlaidApiError(error.body, error.status, operation, error)
       }
       throw error
     }
@@ -475,6 +476,7 @@ export class PlaidClient {
         parse: async (raw) => new Uint8Array(await raw.arrayBuffer()),
         path,
         response: 'full',
+        safe: isReadPath(path),
       })
 
       const contentHash = response.raw.headers.get('plaid-content-hash')
@@ -492,11 +494,16 @@ export class PlaidClient {
       }
     } catch (error) {
       if (error instanceof ProviderApiError && isPlaidErrorBody(error.body)) {
-        throw new PlaidApiError(error.body, error.status, operation)
+        throw new PlaidApiError(error.body, error.status, operation, error)
       }
       throw error
     }
   }
+}
+
+/** Plaid uses `POST` for every endpoint. Only these endpoints do not change data. */
+function isReadPath(path: string): boolean {
+  return /\/(?:download|get|get_by_id|list|search|sync)$/u.test(path)
 }
 
 function isPlaidErrorBody(value: unknown): value is PlaidApiErrorBody {

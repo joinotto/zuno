@@ -13,6 +13,7 @@ describe('retry helpers', () => {
   })
 
   it('rejects invalid retry values', () => {
+    expect(parseRetryAfter('')).toBeUndefined()
     expect(parseRetryAfter('invalid')).toBeUndefined()
     expect(parseRetryAfter(null)).toBeUndefined()
   })

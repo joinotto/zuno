@@ -3,14 +3,7 @@
 import { redact } from '@ottoai/zuno'
 import type { MaybePromise } from '@ottoai/zuno'
 
-const sensitiveHeaders = new Set([
-  'authorization',
-  'cookie',
-  'intuit-signature',
-  'proxy-authorization',
-  'set-cookie',
-  'x-api-key',
-])
+const sensitiveHeader = /authorization|cookie|secret|signature|token|verification|api-?key/iu
 const sensitiveQueryParameters = /(?:code|key|secret|signature|token)$/iu
 
 export interface RecordedHttpRequest {
@@ -137,7 +130,7 @@ function recordHeaders(headers: Headers): Record<string, string> {
   return Object.fromEntries(
     [...headers.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
-      .map(([name, value]) => [name, sensitiveHeaders.has(name) ? '[REDACTED]' : value]),
+      .map(([name, value]) => [name, sensitiveHeader.test(name) ? '[REDACTED]' : value]),
   )
 }
 

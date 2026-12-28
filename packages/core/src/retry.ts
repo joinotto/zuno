@@ -33,7 +33,7 @@ export function getRetryDelay(
 }
 
 export function parseRetryAfter(value: string | null, now = Date.now()): number | undefined {
-  if (value === null) {
+  if (value === null || value.trim() === '') {
     return undefined
   }
 

@@ -78,6 +78,8 @@ export interface TransportRequest {
   parse?: (response: Response) => Promise<unknown>
   path: string | URL
   response?: ResponseMode
+  /** Set for a request that only reads data, so that a `POST` can be retried. */
+  safe?: boolean
 }
 
 export interface Transport {

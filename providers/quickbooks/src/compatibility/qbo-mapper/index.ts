@@ -7,6 +7,7 @@ import type {
   AccountingContact,
   AccountingTransaction,
 } from '../types.js'
+import { columnKey } from './report.js'
 import { encodeTransactionLegId } from './transaction-id.js'
 
 export { mapGeneralLedgerTransactionIdsByAccount, mapReport } from './report.js'
@@ -203,11 +204,16 @@ function nativeContacts(
   const lineEntity = (transaction.Line ?? [])
     .map((line: Record<string, any>) => line.DepositLineDetail?.Entity)
     .find(Boolean)
+  // QuickBooks uses `EntityRef` for vendors, customers, and employees.
+  const entity = transaction.EntityRef
+  const entityType = String(entity?.type ?? 'VENDOR').toUpperCase()
   const customerId =
     refId(transaction.CustomerRef) ??
+    (entityType === 'CUSTOMER' ? refId(entity) : undefined) ??
     (String(lineEntity?.type ?? '').toUpperCase() === 'CUSTOMER' ? refId(lineEntity) : undefined)
   const vendorId =
-    refId(transaction.VendorRef ?? transaction.EntityRef) ??
+    refId(transaction.VendorRef) ??
+    (entityType === 'VENDOR' ? refId(entity) : undefined) ??
     (String(lineEntity?.type ?? '').toUpperCase() === 'VENDOR' ? refId(lineEntity) : undefined)
 
   return [
@@ -285,8 +291,19 @@ function nativeLegs(input: {
     return []
   }
 
+  // Lines are complete only when they add up to the total. A tax or a discount
+  // is not in them.
+  const lines = input.lines ?? []
+  const linesTotal = lines.reduce((sum, line) => sum + Number(line.totalAmount ?? 0), 0)
+  const hasDebitLines =
+    lines.length > 1 &&
+    lines[0]?.accountId === input.debitAccountId &&
+    Math.abs(linesTotal - amount) < 0.005
   const shared = {
     contacts: nativeContacts(transaction),
+    createdAt: date(transaction.MetaData?.CreateTime),
+    currency: transaction.CurrencyRef?.value,
+    exchangeRate: transaction.ExchangeRate,
     memo:
       input.memo ??
       transaction.PrivateNote ??
@@ -297,6 +314,7 @@ function nativeLegs(input: {
     status: 'POSTED' as const,
     transactionAt: date(transaction.TxnDate),
     type: input.type,
+    updatedAt: date(transaction.MetaData?.LastUpdatedTime),
   }
 
   return [
@@ -311,13 +329,15 @@ function nativeLegs(input: {
       ...shared,
       accountId: input.debitAccountId,
       id: encodeTransactionLegId('debit', transactionId, amount),
-      lineitems: [
-        {
-          accountId: input.debitAccountId,
-          id: transactionId,
-          totalAmount: amount,
-        },
-      ],
+      lineitems: hasDebitLines
+        ? lines
+        : [
+            {
+              accountId: input.debitAccountId,
+              id: transactionId,
+              totalAmount: amount,
+            },
+          ],
       splitAccountId: input.creditAccountId,
       totalAmount: amount,
     },
@@ -453,6 +473,17 @@ export function mapNativeTransaction(
   }
 }
 
+/** Transaction types that always name a customer in a report. */
+const customerTransactionTypes = new Set([
+  'Credit Memo',
+  'Invoice',
+  'Payment',
+  'Refund',
+  'Refund Receipt',
+  'Sales Receipt',
+  'Statement Charge',
+])
+
 function transactionReportRows(report: Record<string, any>): Array<Record<string, any>> {
   const rows: Array<Record<string, any>> = []
   const collect = (
@@ -492,8 +523,10 @@ function transactionReportValues(
       values[column.ColTitle] = cell
     }
 
-    if (column.ColType && !values[column.ColType]) {
-      values[column.ColType] = cell
+    for (const key of [column.ColType, columnKey(column)]) {
+      if (key && !values[key]) {
+        values[key] = cell
+      }
     }
   })
 
@@ -565,7 +598,11 @@ export function mapTransactionReport(
     const contact = value('Name', 'name')
     const transactionDate = value('Date', 'tx_date')
     const transactionId = String(number?.id ?? transactionType?.id ?? row.id ?? '')
-    const amount = Number(amountValue?.value ?? 0)
+    // A positive net amount debits the account of the row.
+    const netDebit =
+      Number(value('debt_amt', 'Debit')?.value ?? 0) -
+      Number(value('credit_amt', 'Credit')?.value ?? 0)
+    const amount = netDebit || Number(amountValue?.value ?? 0)
     const accountName = String(account?.value ?? '')
     const splitName = String(split?.value ?? '')
     const accountId = account?.id ?? accountIdsByName.get(accountName)
@@ -592,15 +629,24 @@ export function mapTransactionReport(
       Expense: [accountId, splitAccountId],
       'Credit Card Credit': [splitAccountId, accountId],
     }[type]
+    // The amount column is signed for the account type, so it does not give the
+    // direction. Use it only when the report has no debit and credit columns.
+    const rowOrientation = netDebit
+      ? netDebit > 0
+        ? [splitAccountId, accountId]
+        : [accountId, splitAccountId]
+      : undefined
     const creditAccountId =
+      rowOrientation?.[0] ??
       creditCardPaymentOrientation?.[0] ??
       reportOrientation?.[0] ??
       (amount < 0 ? accountId : splitAccountId)
     const debitAccountId =
+      rowOrientation?.[1] ??
       creditCardPaymentOrientation?.[1] ??
       reportOrientation?.[1] ??
       (amount < 0 ? splitAccountId : accountId)
-    const customerTransaction = ['Invoice', 'Payment', 'Sales Receipt'].includes(type)
+    const customerTransaction = customerTransactionTypes.has(type)
     const shared = {
       contacts: contact?.id
         ? [

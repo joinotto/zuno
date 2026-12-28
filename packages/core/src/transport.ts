@@ -9,7 +9,7 @@ import {
   TimeoutError,
 } from './errors.js'
 import { redact } from './redact.js'
-import { createRetryPolicy, getRetryDelay } from './retry.js'
+import { createRetryPolicy, getRetryDelay, parseRetryAfter } from './retry.js'
 import type {
   FullResponse,
   RequestContext,
@@ -34,7 +34,12 @@ export function createTransport(options: TransportOptions): Transport {
   async function request<T>(requestOptions: TransportRequest): Promise<FullResponse<T> | T> {
     const method = requestOptions.init?.method?.toUpperCase() ?? 'GET'
     const url = createUrl(options.baseUrl, requestOptions.path)
-    const canRetry = safeMethods.has(method) || requestOptions.idempotencyKey !== undefined
+    const canRetry =
+      safeMethods.has(method) ||
+      requestOptions.safe === true ||
+      requestOptions.idempotencyKey !== undefined
+    const signal = requestOptions.init?.signal ?? undefined
+    const isFull = requestOptions.response === 'full'
 
     for (let attempt = 1; attempt <= retryPolicy.maxAttempts; attempt += 1) {
       const context: RequestContext = {
@@ -47,70 +52,71 @@ export function createTransport(options: TransportOptions): Transport {
 
       await options.hooks?.onRequest?.(context)
 
+      let response: Response
+      let raw: Response | undefined
+      let data: unknown
+
+      // Only provider failures belong in this block. A failure in application
+      // code, such as a hook or a parser, must not repeat the request.
       try {
-        const response = await executeRequest(
+        signal?.throwIfAborted()
+        response = await executeRequest(
           fetchImplementation,
           url,
-          createRequestInit(options, requestOptions),
+          createRequestInit(options, requestOptions, url),
           timeoutMs,
-          context,
         )
 
-        const metadata = createMetadata(
-          options.provider,
-          requestOptions.operation,
-          attempt,
-          response,
-        )
-
-        if (!response.ok) {
-          const error = await createProviderError(context, response, metadata)
-
-          if (
-            canRetry &&
-            attempt < retryPolicy.maxAttempts &&
-            retryPolicy.retryStatusCodes.has(response.status)
-          ) {
-            await retry(context, error, retryPolicy, response.headers.get('retry-after'), options)
-            continue
-          }
-
-          await options.hooks?.onError?.({ ...context, error })
-          throw error
+        if (response.ok) {
+          raw = isFull || options.hooks?.onResponse ? response.clone() : undefined
+          data = requestOptions.parse ? undefined : await parseResponse(response)
         }
-
-        const raw = response.clone()
-        const data = (await parseResponse(response, requestOptions.parse)) as T
-        await options.hooks?.onResponse?.({ ...context, metadata, response: raw })
-
-        if ((requestOptions.response ?? 'data') === 'full') {
-          return { data, metadata, raw }
-        }
-
-        return data
       } catch (error) {
-        if (error instanceof ProviderApiError) {
-          throw error
-        }
+        const connectionError = createConnectionError(error, context, canRetry, signal)
 
-        const connectionError =
-          error instanceof TimeoutError
-            ? error
-            : new ConnectionError('The provider request failed.', {
-                cause: error,
-                operation: context.operation,
-                provider: context.provider,
-                retryable: canRetry,
-              })
-
-        if (canRetry && attempt < retryPolicy.maxAttempts) {
-          await retry(context, connectionError, retryPolicy, null, options)
+        if (connectionError.retryable && attempt < retryPolicy.maxAttempts) {
+          await retry(context, connectionError, retryPolicy, null, options, signal)
           continue
         }
 
         await options.hooks?.onError?.({ ...context, error: connectionError })
         throw connectionError
       }
+
+      const metadata = createMetadata(options.provider, requestOptions.operation, attempt, response)
+
+      if (!response.ok) {
+        const retryAfter = response.headers.get('retry-after')
+        const error = await createProviderError(context, response, metadata, canRetry)
+
+        if (
+          canRetry &&
+          attempt < retryPolicy.maxAttempts &&
+          retryPolicy.retryStatusCodes.has(response.status) &&
+          // An earlier retry than the provider allows only fails again.
+          (error.retryAfterMs ?? 0) <= retryPolicy.maxDelayMs
+        ) {
+          await retry(context, error, retryPolicy, retryAfter, options, signal)
+          continue
+        }
+
+        await options.hooks?.onError?.({ ...context, error })
+        throw error
+      }
+
+      if (requestOptions.parse) {
+        data = await requestOptions.parse(response)
+      }
+
+      if (raw) {
+        await options.hooks?.onResponse?.({
+          ...context,
+          metadata,
+          response: isFull ? raw.clone() : raw,
+        })
+      }
+
+      return isFull && raw ? { data: data as T, metadata, raw } : (data as T)
     }
 
     throw new ConnectionError('The provider request did not complete.', {
@@ -135,8 +141,14 @@ function createUrl(baseUrl: string | URL, path: string | URL): URL {
   }
 }
 
-function createRequestInit(options: TransportOptions, request: TransportRequest): RequestInit {
-  const headers = new Headers(options.defaultHeaders)
+function createRequestInit(
+  options: TransportOptions,
+  request: TransportRequest,
+  url: URL,
+): RequestInit {
+  // Default headers carry credentials. Do not send them to a different origin.
+  const isProviderOrigin = url.origin === new URL(options.baseUrl).origin
+  const headers = new Headers(isProviderOrigin ? options.defaultHeaders : undefined)
 
   for (const [key, value] of new Headers(request.init?.headers)) {
     headers.set(key, value)
@@ -157,43 +169,57 @@ async function executeRequest(
   url: URL,
   init: RequestInit,
   timeoutMs: number,
-  context: RequestContext,
 ): Promise<Response> {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), timeoutMs)
+  const timeout = setTimeout(
+    () => controller.abort(new DOMException('The request timed out.', 'TimeoutError')),
+    timeoutMs,
+  )
   const abort = () => controller.abort(init.signal?.reason)
   init.signal?.addEventListener('abort', abort, { once: true })
 
   try {
-    return await fetchImplementation(url, {
+    const response = await fetchImplementation(url, {
       ...init,
       signal: controller.signal,
     })
+    // Finish the download here so that the timeout also covers the body.
+    await response.clone().arrayBuffer()
+    return response
   } catch (error) {
-    if (controller.signal.aborted && !init.signal?.aborted) {
-      throw new TimeoutError('The provider request timed out.', {
-        cause: error,
-        operation: context.operation,
-        provider: context.provider,
-        retryable: true,
-      })
-    }
-
-    throw error
+    throw controller.signal.aborted ? controller.signal.reason : error
   } finally {
     clearTimeout(timeout)
     init.signal?.removeEventListener('abort', abort)
   }
 }
 
-async function parseResponse(
-  response: Response,
-  parser: TransportRequest['parse'],
-): Promise<unknown> {
-  if (parser !== undefined) {
-    return parser(response)
+function createConnectionError(
+  error: unknown,
+  context: RequestContext,
+  canRetry: boolean,
+  signal: AbortSignal | undefined,
+): ConnectionError | TimeoutError {
+  const errorOptions = {
+    cause: error,
+    operation: context.operation,
+    provider: context.provider,
+    retryable: canRetry,
   }
 
+  if (signal?.aborted) {
+    return new ConnectionError('The provider request was cancelled.', {
+      ...errorOptions,
+      retryable: false,
+    })
+  }
+
+  return error instanceof DOMException && error.name === 'TimeoutError'
+    ? new TimeoutError('The provider request timed out.', errorOptions)
+    : new ConnectionError('The provider request failed.', errorOptions)
+}
+
+async function parseResponse(response: Response): Promise<unknown> {
   if (response.status === 204) {
     return undefined
   }
@@ -258,6 +284,7 @@ async function createProviderError(
   context: RequestContext,
   response: Response,
   metadata: RequestMetadata,
+  canRetry: boolean,
 ): Promise<ProviderApiError> {
   const body = redact(await parseErrorBody(response))
   const errorOptions = {
@@ -265,7 +292,11 @@ async function createProviderError(
     operation: context.operation,
     provider: context.provider,
     requestId: metadata.requestId,
-    retryable: response.status === 408 || response.status === 429 || response.status >= 500,
+    // A provider rejects a rate-limited request before it changes data. After
+    // other failures, a repeated write can create a duplicate.
+    retryable:
+      response.status === 429 || (canRetry && (response.status === 408 || response.status >= 500)),
+    retryAfterMs: parseRetryAfter(response.headers.get('retry-after')),
     status: response.status,
   }
 
@@ -304,8 +335,17 @@ async function retry(
   policy: RetryPolicy,
   retryAfter: string | null,
   options: TransportOptions,
+  signal: AbortSignal | undefined,
 ): Promise<void> {
   const delayMs = getRetryDelay(context.attempt, policy, retryAfter)
   await options.hooks?.onRetry?.({ ...context, delayMs, error })
-  await new Promise((resolve) => setTimeout(resolve, delayMs))
+  await new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, delayMs)
+    signal?.addEventListener('abort', finish, { once: true })
+  })
 }

@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import {
   contactToQuickBooks,
   decodeContactId,
+  decodeTransactionLegId,
+  encodeTransactionLegId,
   getTransactionReportDiagnostics,
   mapAccount,
   mapCategory,
@@ -1173,5 +1175,75 @@ describe('QuickBooks compatibility mapping', () => {
 
     expect(numericReport.incomeTotalAmount).toBe(10)
     expect(wrappedBalanceSheet.netAssetsAmount).toBe(30)
+  })
+
+  it('maps split lines, dates, currency, and customer purchases', () => {
+    const line = (Id: string, Amount: number) => ({
+      AccountBasedExpenseLineDetail: { AccountRef: { value: `expense-${Id}` } },
+      Amount,
+      Id,
+    })
+    const purchase = {
+      AccountRef: { value: 'bank-1' },
+      CurrencyRef: { value: 'USD' },
+      EntityRef: { type: 'Customer', value: 'customer-1' },
+      Id: 'purchase-1',
+      Line: [line('1', 15), line('2', 5)],
+      MetaData: {
+        CreateTime: '2026-10-01T00:00:00.000Z',
+        LastUpdatedTime: '2026-10-02T00:00:00.000Z',
+      },
+      TotalAmt: 20,
+    }
+    const [credit, debit] = mapNativeTransaction('Purchase', purchase)
+
+    expect(credit).toMatchObject({
+      contacts: [{ isCustomer: true }],
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      currency: 'USD',
+      updatedAt: new Date('2026-10-02T00:00:00.000Z'),
+    })
+    expect(debit?.lineitems).toMatchObject([
+      { accountId: 'expense-1', totalAmount: 15 },
+      { accountId: 'expense-2', totalAmount: 5 },
+    ])
+
+    // The lines do not include tax, so they are not the complete posting.
+    const [, taxed] = mapNativeTransaction('Purchase', {
+      ...purchase,
+      EntityRef: { type: 'Employee', value: 'employee-1' },
+      TotalAmt: 22,
+    })
+    expect(taxed).toMatchObject({ contacts: [], lineitems: [{ totalAmount: 22 }] })
+  })
+
+  it('gives report transaction IDs that match transaction legs', () => {
+    const ids = mapGeneralLedgerTransactionIdsByAccount({
+      Columns: {
+        Column: ['Transaction Type', 'Amount', 'Debit', 'Credit'].map((ColTitle) => ({ ColTitle })),
+      },
+      Rows: {
+        Row: [
+          {
+            Header: { ColData: [{ id: 'income-1' }] },
+            Rows: {
+              Row: [
+                {
+                  ColData: [
+                    { id: 'invoice-1', value: 'Invoice' },
+                    { value: '10' },
+                    { value: '' },
+                    { value: '10' },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    })
+
+    expect(ids.get('income-1')).toEqual([encodeTransactionLegId('credit', 'invoice-1', -10)])
+    expect(decodeTransactionLegId(ids.get('income-1')?.[0])).toBe('invoice-1')
   })
 })
