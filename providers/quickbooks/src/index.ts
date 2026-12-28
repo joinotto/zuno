@@ -38,6 +38,7 @@ export type {
   AccountingTransaction,
   CategoryQueryParams,
   ContactQueryParams,
+  GeneralLedgerQueryParams,
   QuickBooksAccountingClientOptions,
   QuickBooksAccountingLogger,
   ReportQueryParams,

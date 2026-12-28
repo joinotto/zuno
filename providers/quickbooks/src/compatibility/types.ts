@@ -116,7 +116,13 @@ export interface AccountingTransaction {
 }
 
 export interface ReportQueryParams {
+  /** Exclusive end date. */
   endLt?: string
+  /**
+   * Adds General Ledger transaction IDs to profit and loss and cash flow rows.
+   * This option also reads the full General Ledger. The default is `false`.
+   */
+  includeTransactionIds?: boolean
   limit?: number
   offset?: number
   order?: string
@@ -124,6 +130,17 @@ export interface ReportQueryParams {
   sort?: string
   startGte?: string
   updatedGte?: string
+}
+
+export interface GeneralLedgerQueryParams {
+  /** The default is the preferred basis of the QuickBooks company. */
+  accountingMethod?: 'Accrual' | 'Cash'
+  /** QuickBooks column types, for example `tx_date` or `account_name`. */
+  columns?: readonly string[]
+  /** Exclusive end date. */
+  endLt?: string
+  /** Inclusive start date. */
+  startGte?: string
 }
 
 export interface AccountQueryParams {

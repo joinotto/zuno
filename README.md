@@ -58,7 +58,7 @@ const accounting = new QuickBooksAccountingClient(provider)
 const accounts = await accounting.listAccounts()
 const profitAndLoss = await accounting.listProfitLoss({
   startGte: '2026-01-01',
-  endLt: '2026-12-31',
+  endLt: '2027-01-01',
 })
 ```
 
