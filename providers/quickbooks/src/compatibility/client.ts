@@ -30,8 +30,8 @@ import type {
 } from './types.js'
 
 // QuickBooks returns at most 1,000 entities per query.
-const maxPageSize = 1_000
-const defaultTransactionQueryConcurrency = 2
+const MAX_PAGE_SIZE = 1_000
+const DEFAULT_CONCURRENCY = 2
 const transactionEntities = [
   'Purchase',
   'Deposit',
@@ -79,8 +79,8 @@ export class QuickBooksAccountingClient {
     this.#pageSizes = options.pageSizes ?? {}
 
     for (const [entity, size] of Object.entries(this.#pageSizes)) {
-      if (!Number.isInteger(size) || size < 1 || size > maxPageSize) {
-        throw new ValidationError(`The ${entity} page size must be from 1 to ${maxPageSize}.`, {
+      if (!Number.isInteger(size) || size < 1 || size > MAX_PAGE_SIZE) {
+        throw new ValidationError(`The ${entity} page size must be from 1 to ${MAX_PAGE_SIZE}.`, {
           operation: 'accounting.create',
           provider: 'quickbooks',
         })
@@ -89,7 +89,7 @@ export class QuickBooksAccountingClient {
 
     this.#transactionQueryConcurrency = Math.max(
       1,
-      options.transactionQueryConcurrency ?? defaultTransactionQueryConcurrency,
+      options.transactionQueryConcurrency ?? DEFAULT_CONCURRENCY,
     )
   }
 
@@ -494,7 +494,7 @@ export class QuickBooksAccountingClient {
   }
 
   async #queryAll(entity: string, params: AccountQueryParams): Promise<Array<Record<string, any>>> {
-    const pageSize = Math.min(params.limit ?? maxPageSize, this.#pageSizes[entity] ?? maxPageSize)
+    const pageSize = Math.min(params.limit ?? MAX_PAGE_SIZE, this.#pageSizes[entity] ?? MAX_PAGE_SIZE)
     let startPosition = (params.offset ?? 0) + 1
     const rows: Array<Record<string, any>> = []
 
