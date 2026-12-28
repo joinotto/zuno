@@ -20,4 +20,5 @@ Fixes:
 
 Additions:
 
+- Add `TransportOptions.requestIdHeaders`. The core package no longer reads the QuickBooks header.
 - Add `TransportRequest.safe` and `ProviderApiError.retryAfterMs`.

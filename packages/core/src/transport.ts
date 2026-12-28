@@ -20,6 +20,7 @@ import type {
   TransportRequest,
 } from './types.js'
 
+const requestIdHeaders = ['x-request-id', 'request-id']
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 export function createTransport(options: TransportOptions): Transport {
@@ -83,7 +84,7 @@ export function createTransport(options: TransportOptions): Transport {
         throw connectionError
       }
 
-      const metadata = createMetadata(options.provider, requestOptions.operation, attempt, response)
+      const metadata = createMetadata(options, requestOptions.operation, attempt, response)
 
       if (!response.ok) {
         const retryAfter = response.headers.get('retry-after')
@@ -234,7 +235,7 @@ async function parseResponse(response: Response): Promise<unknown> {
 }
 
 function createMetadata(
-  provider: string,
+  options: TransportOptions,
   operation: string,
   attempts: number,
   response: Response,
@@ -251,13 +252,12 @@ function createMetadata(
   return {
     attempts,
     operation,
-    provider,
+    provider: options.provider,
     rateLimit,
     requestId:
-      response.headers.get('intuit_tid') ??
-      response.headers.get('x-request-id') ??
-      response.headers.get('request-id') ??
-      undefined,
+      [...(options.requestIdHeaders ?? []), ...requestIdHeaders]
+        .map((name) => response.headers.get(name))
+        .find((id) => id !== null) ?? undefined,
     status: response.status,
   }
 }

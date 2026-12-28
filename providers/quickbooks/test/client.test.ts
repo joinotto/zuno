@@ -102,4 +102,15 @@ describe('QuickBooksClient', () => {
     await expect(client.request('/query')).rejects.toBeInstanceOf(AuthenticationError)
     expect(refreshRequests).toEqual([false, true])
   })
+
+  it('returns the Intuit request ID on an error', async () => {
+    const client = new QuickBooksClient({
+      environment: 'sandbox',
+      fetch: async () => new Response('', { headers: { intuit_tid: 'request-1' }, status: 400 }),
+      getAccessToken: async () => 'token',
+      realmId: 'realm-1',
+    })
+
+    await expect(client.request('/v3/test')).rejects.toMatchObject({ requestId: 'request-1' })
+  })
 })

@@ -67,6 +67,8 @@ export interface TransportOptions {
   fetch?: Fetch
   hooks?: TransportHooks
   provider: string
+  /** Provider headers that contain a request ID, in order of preference. */
+  requestIdHeaders?: readonly string[]
   retry?: Partial<RetryPolicy>
   timeoutMs?: number
 }
