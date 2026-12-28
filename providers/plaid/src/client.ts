@@ -188,7 +188,7 @@ export class PlaidClient {
           offset,
         },
       })
-      result.accounts = page.accounts
+      result.accounts = mergeById(result.accounts, page.accounts, 'account_id')
       result.item = page.item
       result.total_transactions = page.total_transactions
       result.transactions.push(...page.transactions)
@@ -235,7 +235,7 @@ export class PlaidClient {
             ...request,
             ...(cursor === undefined ? {} : { cursor }),
           })
-          result.accounts = page.accounts
+          result.accounts = mergeById(result.accounts, page.accounts, 'account_id')
           result.added.push(...page.added)
           result.modified.push(...page.modified)
           result.removed.push(...page.removed)
@@ -321,9 +321,9 @@ export class PlaidClient {
           offset,
         },
       })
-      result.accounts = page.accounts
+      result.accounts = mergeById(result.accounts, page.accounts, 'account_id')
       result.item = page.item
-      result.securities = page.securities
+      result.securities = mergeById(result.securities, page.securities, 'security_id')
       result.total_investment_transactions = page.total_investment_transactions
       result.investment_transactions.push(...page.investment_transactions)
       result.request_ids.push(page.request_id)
@@ -455,10 +455,7 @@ export class PlaidClient {
         safe: isReadPath(path),
       })
     } catch (error) {
-      if (error instanceof ProviderApiError && isPlaidErrorBody(error.body)) {
-        throw new PlaidApiError(error.body, error.status, operation, error)
-      }
-      throw error
+      throw toPlaidError(error, operation)
     }
   }
 
@@ -494,10 +491,7 @@ export class PlaidClient {
         ...(requestId === undefined ? {} : { requestId }),
       }
     } catch (error) {
-      if (error instanceof ProviderApiError && isPlaidErrorBody(error.body)) {
-        throw new PlaidApiError(error.body, error.status, operation, error)
-      }
-      throw error
+      throw toPlaidError(error, operation)
     }
   }
 }
@@ -505,6 +499,21 @@ export class PlaidClient {
 /** Plaid uses `POST` for every endpoint. Only these endpoints do not change data. */
 function isReadPath(path: string): boolean {
   return /\/(?:download|get|get_by_id|list|search|sync)$/u.test(path)
+}
+
+function toPlaidError(error: unknown, operation: string): unknown {
+  return error instanceof ProviderApiError && isPlaidErrorBody(error.body)
+    ? new PlaidApiError(error.body, error.status, operation, error)
+    : error
+}
+
+/** Plaid returns only the related accounts and securities on each page. */
+function mergeById<TItem extends object>(
+  current: TItem[],
+  next: TItem[],
+  idKey: keyof TItem,
+): TItem[] {
+  return [...new Map([...current, ...next].map((item) => [item[idKey], item])).values()]
 }
 
 function isPlaidErrorBody(value: unknown): value is PlaidApiErrorBody {

@@ -357,6 +357,59 @@ describe('Plaid bookkeeping products', () => {
       client.downloadAssetReportPdf({ asset_report_token: 'asset-report-token' }),
     ).rejects.toBeInstanceOf(PlaidApiError)
   })
+
+  it('keeps accounts and securities from every page', async () => {
+    const page = (number: string) => ({
+      accounts: [{ account_id: 'shared' }, { account_id: `account-${number}` }],
+      item: { item_id: 'item-1' },
+      request_id: `request-${number}`,
+    })
+    const client = new PlaidClient({
+      clientId: 'client-id',
+      environment: 'sandbox',
+      fetch: async (input, init) => {
+        const body = parseBody(init) as { cursor?: string; options?: { offset: number } }
+        const number = body.cursor === 'next' || body.options?.offset === 1 ? '2' : '1'
+
+        if (new URL(input as string | URL).pathname === '/transactions/sync') {
+          return Response.json({
+            ...page(number),
+            added: [],
+            has_more: number === '1',
+            modified: [],
+            next_cursor: 'next',
+            removed: [],
+          })
+        }
+
+        return Response.json({
+          ...page(number),
+          investment_transactions: [{ investment_transaction_id: `investment-${number}` }],
+          securities: [{ security_id: `security-${number}` }],
+          total_investment_transactions: 2,
+          total_transactions: 2,
+          transactions: [{ transaction_id: `transaction-${number}` }],
+        })
+      },
+      secret: 'secret',
+    })
+    const accounts = ['shared', 'account-1', 'account-2'].map((id) => ({ account_id: id }))
+    const range = {
+      access_token: 'access-token',
+      end_date: '2026-10-27',
+      options: { count: 1 },
+      start_date: '2026-01-01',
+    }
+
+    await expect(
+      client.syncAllTransactions({ access_token: 'access-token' }),
+    ).resolves.toMatchObject({ accounts })
+    await expect(client.getAllTransactions(range)).resolves.toMatchObject({ accounts })
+    await expect(client.getAllInvestmentTransactions(range)).resolves.toMatchObject({
+      accounts,
+      securities: [{ security_id: 'security-1' }, { security_id: 'security-2' }],
+    })
+  })
 })
 
 function parseBody(init: RequestInit | undefined): unknown {

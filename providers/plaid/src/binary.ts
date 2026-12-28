@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { timingSafeEqual } from 'node:crypto'
+
 export interface PlaidBinaryResponse {
   contentHash?: string
   contentType?: string
@@ -15,7 +17,7 @@ export async function verifyPlaidContentHash(
   const actual = toHex(new Uint8Array(digest))
   const expected = expectedHash.trim().toLowerCase()
 
-  return actual.length === expected.length && constantTimeEqual(actual, expected)
+  return safeEqual(actual, expected)
 }
 
 function toBytes(data: ArrayBuffer | Uint8Array): Uint8Array {
@@ -26,10 +28,11 @@ function toHex(data: Uint8Array): string {
   return Array.from(data, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function constantTimeEqual(actual: string, expected: string): boolean {
-  let difference = 0
-  for (let index = 0; index < actual.length; index += 1) {
-    difference |= actual.charCodeAt(index) ^ (expected.charCodeAt(index) || 0)
-  }
-  return difference === 0
+/** Compares two values without a timing difference. */
+export function safeEqual(actual: string, expected: string): boolean {
+  const actualBuffer = Buffer.from(actual)
+  const expectedBuffer = Buffer.from(expected)
+  return (
+    actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer)
+  )
 }
