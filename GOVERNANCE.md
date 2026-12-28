@@ -17,8 +17,8 @@ change.
 
 ### Provider Maintainer
 
-A provider maintainer owns one provider package. The maintainer reviews provider API changes and
-support incidents.
+A provider maintainer owns one provider. The maintainer reviews provider API changes and support
+incidents.
 
 ### Core Maintainer
 
@@ -37,7 +37,7 @@ organization must publish the current project owner.
 - Security contact: `security@joinotto.com`
 - Conduct contact: `conduct@joinotto.com`
 
-The project must add a second core maintainer before it marks a provider package as `official`.
+The project must add a second core maintainer before it marks a provider as `official`.
 
 ## Decision Process
 

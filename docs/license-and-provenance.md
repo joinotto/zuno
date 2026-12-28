@@ -74,4 +74,4 @@ Public release requires all these approvals:
 - License: MIT.
 - Imported code: None.
 - Local modifications: None.
-- Distribution: Runtime dependency of `@ottoai/zuno-plaid`.
+- Distribution: Runtime dependency of `@ottoai/zuno`. Only the `/plaid` entry point imports it.

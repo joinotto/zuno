@@ -1,25 +1,25 @@
 <p align="center">
-  <img src="./docs/assets/zuno-header.svg" alt="Zuno. Provider-native TypeScript integration SDKs." width="100%">
+  <img src="https://raw.githubusercontent.com/joinotto/zuno/main/docs/assets/zuno-header.svg" alt="Zuno. Provider-native TypeScript integration SDKs." width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/joinotto/zuno/actions/workflows/ci.yml"><img alt="Continuous integration" src="https://github.com/joinotto/zuno/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://www.npmjs.com/package/@ottoai/zuno-quickbooks"><img alt="QuickBooks npm version" src="https://img.shields.io/npm/v/%40ottoai%2Fzuno-quickbooks?label=quickbooks"></a>
-  <a href="./LICENSE"><img alt="Apache License 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <a href="./SECURITY.md"><img alt="Security policy" src="https://img.shields.io/badge/security-policy-green"></a>
+  <a href="https://www.npmjs.com/package/@ottoai/zuno"><img alt="npm version" src="https://img.shields.io/npm/v/%40ottoai%2Fzuno"></a>
+  <a href="https://github.com/joinotto/zuno/blob/main/LICENSE"><img alt="Apache License 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <a href="https://github.com/joinotto/zuno/blob/main/SECURITY.md"><img alt="Security policy" src="https://img.shields.io/badge/security-policy-green"></a>
   <a href="https://github.com/joinotto/zuno/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard" src="https://github.com/joinotto/zuno/actions/workflows/scorecard.yml/badge.svg"></a>
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick Start</a> ·
-  <a href="#packages">Packages</a> ·
+  <a href="#entry-points">Entry Points</a> ·
   <a href="#providers">Providers</a> ·
-  <a href="./ROADMAP.md">Roadmap</a> ·
-  <a href="./CONTRIBUTING.md">Contributing</a> ·
-  <a href="./SECURITY.md">Security</a>
+  <a href="https://github.com/joinotto/zuno/blob/main/ROADMAP.md">Roadmap</a> ·
+  <a href="https://github.com/joinotto/zuno/blob/main/CONTRIBUTING.md">Contributing</a> ·
+  <a href="https://github.com/joinotto/zuno/blob/main/SECURITY.md">Security</a>
 </p>
 
-Zuno is an open-source TypeScript project for provider-native integrations. Each provider package
+Zuno is an open-source TypeScript project for provider-native integrations. Each provider client
 keeps the provider's names, fields, identifiers, and behavior. Zuno does not force unrelated
 providers into one universal business model.
 
@@ -28,25 +28,24 @@ discovery.
 
 ## Why Zuno
 
-- Install only the providers that your application uses.
+- Install one package and import only the providers that your application uses.
 - Keep access to native provider data.
 - Use shared transport, OAuth, retry, pagination, and test tools.
 - Store tokens and tenant data in your own application.
-- Use the packages without a hosted Zuno service.
-- Release each provider independently.
+- Use the package without a hosted Zuno service.
 
 ## Quick Start
 
-Install the QuickBooks provider:
+Install Zuno:
 
 ```bash
-npm install @ottoai/zuno-quickbooks
+npm install @ottoai/zuno
 ```
 
 Create the provider and accounting clients:
 
 ```ts
-import { QuickBooksAccountingClient, QuickBooksClient } from '@ottoai/zuno-quickbooks'
+import { QuickBooksAccountingClient, QuickBooksClient } from '@ottoai/zuno/quickbooks'
 
 const provider = new QuickBooksClient({
   environment: 'production',
@@ -67,15 +66,16 @@ refresh token.
 
 ## Providers
 
-| Provider          | Package                   | Status       | Support      |
-| ----------------- | ------------------------- | ------------ | ------------ |
-| QuickBooks Online | `@ottoai/zuno-quickbooks` | Stable `0.2` | Community    |
-| Plaid             | `@ottoai/zuno-plaid`      | Alpha `0.1`  | Community    |
-| HoneyBook         | `@ottoai/zuno-honeybook`  | Discovery    | Not released |
+| Provider          | Import                    | Status    | Support      |
+| ----------------- | ------------------------- | --------- | ------------ |
+| QuickBooks Online | `@ottoai/zuno/quickbooks` | Stable    | Community    |
+| Plaid             | `@ottoai/zuno/plaid`      | Alpha     | Community    |
+| HoneyBook         | None                      | Discovery | Not released |
 
-The status describes the Zuno package. It does not describe provider uptime or provider API access.
+The status describes the Zuno provider. A minor release can change the API of an alpha provider. The
+status does not describe provider uptime or provider API access.
 
-## Packages
+## Entry Points
 
 ### `@ottoai/zuno`
 
@@ -90,7 +90,7 @@ Shared transport and runtime primitives:
 - provider manifests
 - secret redaction
 
-### `@ottoai/zuno-oauth`
+### `@ottoai/zuno/oauth`
 
 Provider-neutral OAuth primitives:
 
@@ -100,7 +100,7 @@ Provider-neutral OAuth primitives:
 - coordinated token refresh
 - refresh-lock contracts
 
-### `@ottoai/zuno-quickbooks`
+### `@ottoai/zuno/quickbooks`
 
 QuickBooks Online operations:
 
@@ -113,7 +113,7 @@ QuickBooks Online operations:
 - grouped reports
 - optional accounting compatibility mappings
 
-### `@ottoai/zuno-plaid`
+### `@ottoai/zuno/plaid`
 
 Plaid banking operations:
 
@@ -130,7 +130,7 @@ Plaid banking operations:
 - institution retrieval and search
 - signed webhook verification and typed event guards
 
-### `@ottoai/zuno-testing`
+### `@ottoai/zuno/testing`
 
 Development-only provider tools:
 
@@ -142,55 +142,68 @@ Development-only provider tools:
 
 ## Package Model
 
-Applications install provider packages directly:
+Zuno is one package. Each provider has its own entry point:
 
-```bash
-npm install @ottoai/zuno-quickbooks
-npm install @ottoai/zuno-plaid
+```ts
+import { createTransport } from '@ottoai/zuno'
+import { QuickBooksClient } from '@ottoai/zuno/quickbooks'
+import { PlaidClient } from '@ottoai/zuno/plaid'
 ```
 
-A provider package installs the shared packages that it needs. Applications do not need an umbrella
-package.
+An application loads only the entry points that it imports.
 
 ```text
 Application
   ├─ owns tenants, tokens, databases, queues, and encryption
-  ├─ @ottoai/zuno-quickbooks
-  └─ @ottoai/zuno-plaid
-       └─ @ottoai/zuno
+  └─ @ottoai/zuno
+       ├─ /quickbooks
+       ├─ /plaid
+       ├─ /oauth
+       └─ /testing
 ```
+
+## Migrate from the Separate Packages
+
+Version `0.3.0` replaces these packages. The exported names are the same.
+
+| Before                                  | After                     |
+| --------------------------------------- | ------------------------- |
+| `@ottoai/zuno-quickbooks`               | `@ottoai/zuno/quickbooks` |
+| `@ottoai/zuno-quickbooks/compatibility` | `@ottoai/zuno/quickbooks` |
+| `@ottoai/zuno-plaid`                    | `@ottoai/zuno/plaid`      |
+| `@ottoai/zuno-oauth`                    | `@ottoai/zuno/oauth`      |
+| `@ottoai/zuno-testing`                  | `@ottoai/zuno/testing`    |
 
 ## Project Rules
 
-- Provider packages use native provider names and fields.
+- Providers use native provider names and fields.
 - Applications own tokens, encryption, tenants, databases, and queues.
-- Core packages contain no accounting, banking, CRM, or storage model.
-- Provider packages do not require a hosted Zuno service.
+- Core code contains no accounting, banking, CRM, or storage model.
+- Providers do not require a hosted Zuno service.
 - Public operations include tests and documentation.
 - Logs and fixtures do not contain secrets or customer data.
 
 ## Documentation
 
-- [Getting started](./docs/getting-started.md)
-- [API reference](./docs/api-reference.md)
-- [Architecture](./docs/architecture.md)
-- [Product scope](./docs/product-scope.md)
-- [Provider SDK design](./docs/provider-sdk-design.md)
-- [QuickBooks guide](./docs/providers/quickbooks.md)
-- [Plaid plan](./docs/providers/plaid.md)
-- [HoneyBook discovery](./docs/providers/honeybook.md)
-- [Roadmap](./ROADMAP.md)
-- [Contribution guide](./CONTRIBUTING.md)
-- [Support policy](./SUPPORT.md)
-- [Security policy](./SECURITY.md)
-- [Governance](./GOVERNANCE.md)
+- [Getting started](https://github.com/joinotto/zuno/blob/main/docs/getting-started.md)
+- [API reference](https://github.com/joinotto/zuno/blob/main/docs/api-reference.md)
+- [Architecture](https://github.com/joinotto/zuno/blob/main/docs/architecture.md)
+- [Product scope](https://github.com/joinotto/zuno/blob/main/docs/product-scope.md)
+- [Provider SDK design](https://github.com/joinotto/zuno/blob/main/docs/provider-sdk-design.md)
+- [QuickBooks guide](https://github.com/joinotto/zuno/blob/main/docs/providers/quickbooks.md)
+- [Plaid plan](https://github.com/joinotto/zuno/blob/main/docs/providers/plaid.md)
+- [HoneyBook discovery](https://github.com/joinotto/zuno/blob/main/docs/providers/honeybook.md)
+- [Roadmap](https://github.com/joinotto/zuno/blob/main/ROADMAP.md)
+- [Contribution guide](https://github.com/joinotto/zuno/blob/main/CONTRIBUTING.md)
+- [Support policy](https://github.com/joinotto/zuno/blob/main/SUPPORT.md)
+- [Security policy](https://github.com/joinotto/zuno/blob/main/SECURITY.md)
+- [Governance](https://github.com/joinotto/zuno/blob/main/GOVERNANCE.md)
 
 ## Compatibility
 
-The stable packages require Node.js `22.18.0` or later and use ESM.
+The package requires Node.js `22.18.0` or later and use ESM.
 
-Zuno follows Semantic Versioning. A provider package can release without changing the version of
-other packages.
+Zuno follows Semantic Versioning. All providers share one version.
 
 ## Support
 
@@ -201,4 +214,5 @@ issues through GitHub private vulnerability reporting or `security@joinotto.com`
 
 ## License
 
-Zuno uses the Apache License 2.0. See [LICENSE](./LICENSE) and [NOTICE](./NOTICE).
+Zuno uses the Apache License 2.0. See [LICENSE](https://github.com/joinotto/zuno/blob/main/LICENSE)
+and [NOTICE](https://github.com/joinotto/zuno/blob/main/NOTICE).

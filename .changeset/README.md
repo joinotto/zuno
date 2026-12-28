@@ -1,6 +1,6 @@
 # Changesets
 
-Add one changeset for each public package change.
+Add one changeset for each public change.
 
 Run:
 

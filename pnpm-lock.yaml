@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      jose:
+        specifier: ^6.1.0
+        version: 6.2.13
     devDependencies:
       '@arethetypeswrong/cli':
         specifier: ^0.18.5
@@ -47,49 +51,6 @@ importers:
       vitest:
         specifier: ^5.0.5
         version: 5.0.5(@types/node@26.6.5)(@vitest/coverage-v8@5.0.5)(vite@8.3.5(@types/node@26.6.5)(esbuild@0.28.2)(yaml@2.9.1))
-
-  packages/core: {}
-
-  packages/oauth:
-    dependencies:
-      '@ottoai/zuno':
-        specifier: workspace:*
-        version: link:../core
-
-  packages/testing:
-    dependencies:
-      '@ottoai/zuno':
-        specifier: workspace:*
-        version: link:../core
-      '@ottoai/zuno-oauth':
-        specifier: workspace:*
-        version: link:../oauth
-
-  providers/plaid:
-    dependencies:
-      '@ottoai/zuno':
-        specifier: workspace:*
-        version: link:../../packages/core
-      jose:
-        specifier: ^6.1.0
-        version: 6.2.13
-    devDependencies:
-      '@ottoai/zuno-testing':
-        specifier: workspace:*
-        version: link:../../packages/testing
-
-  providers/quickbooks:
-    dependencies:
-      '@ottoai/zuno':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@ottoai/zuno-oauth':
-        specifier: workspace:*
-        version: link:../../packages/oauth
-    devDependencies:
-      '@ottoai/zuno-testing':
-        specifier: workspace:*
-        version: link:../../packages/testing
 
 packages:
 

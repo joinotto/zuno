@@ -19,7 +19,7 @@ customer data in the first message.
 
 Include this information:
 
-- affected package
+- affected entry point
 - affected version
 - impact
 - reproduction steps

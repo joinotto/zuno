@@ -9,19 +9,18 @@ This document records the active maintainer and release controls.
 1. The `ottoai` npm organization exists.
 2. The organization requires two-factor authentication.
 3. Each maintainer uses an individual npm account.
-4. The stable packages use version `0.1.0` or later.
+4. The project publishes one package, `@ottoai/zuno`.
 
-The initial packages are:
+These packages are deprecated. Version `0.3.0` of `@ottoai/zuno` replaces them:
 
-- `@ottoai/zuno`
 - `@ottoai/zuno-oauth`
 - `@ottoai/zuno-testing`
 - `@ottoai/zuno-quickbooks`
-- `@ottoai/zuno-plaid` after the first alpha release
+- `@ottoai/zuno-plaid`
 
 ## Trusted Publishing
 
-Each published package has a trusted publisher. Releases use GitHub Actions and npm OpenID Connect.
+The package has a trusted publisher. Releases use GitHub Actions and npm OpenID Connect.
 
 Use these values:
 
@@ -64,7 +63,7 @@ publication.
 
 The initial core maintainer is `geekfarmer`.
 
-Add a second maintainer before a provider package reaches the `official` support level.
+Add a second maintainer before a provider reaches the `official` support level.
 
 ## Release Process
 

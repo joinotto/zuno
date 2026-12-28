@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   publish:
-    name: Publish packages
+    name: Publish package
     environment: npm
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -48,7 +48,7 @@ jobs:
       - name: Run project checks
         run: pnpm check
 
-      - name: Publish packages
+      - name: Publish package
         run: pnpm release
         env:
           NPM_CONFIG_PROVENANCE: true

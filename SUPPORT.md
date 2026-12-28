@@ -2,8 +2,7 @@
 
 ## Current Status
 
-Zuno publishes stable packages. The core and QuickBooks packages use `0.2`. The OAuth and testing
-packages use `0.1`. QuickBooks has the `community` support level.
+Zuno publishes one package, `@ottoai/zuno`. QuickBooks has the `community` support level.
 
 ## Support Channels
 
@@ -16,7 +15,7 @@ Do not send credentials or customer data.
 
 Include:
 
-- package name
+- entry point
 - package version
 - runtime and version
 - provider environment

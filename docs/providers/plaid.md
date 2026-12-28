@@ -4,7 +4,7 @@
 
 Active alpha development.
 
-Package: `@ottoai/zuno-plaid`
+Entry point: `@ottoai/zuno/plaid`
 
 ## Purpose
 

@@ -91,4 +91,4 @@ Do not use generated code as the product architecture. Place generated code behi
 
 ### Hidden Provider Differences
 
-Do not hide provider behavior differences. Document each difference in the provider package.
+Do not hide provider behavior differences. Document each difference in the provider documentation.

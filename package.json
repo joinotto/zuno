@@ -1,31 +1,93 @@
 {
-  "name": "zuno",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@ottoai/zuno",
+  "version": "0.3.0",
   "description": "Provider-native TypeScript integration SDKs.",
   "type": "module",
   "license": "Apache-2.0",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./oauth": {
+      "types": "./dist/oauth.d.ts",
+      "import": "./dist/oauth.js"
+    },
+    "./plaid": {
+      "types": "./dist/plaid.d.ts",
+      "import": "./dist/plaid.js"
+    },
+    "./quickbooks": {
+      "types": "./dist/quickbooks.d.ts",
+      "import": "./dist/quickbooks.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "oauth": [
+        "./dist/oauth.d.ts"
+      ],
+      "plaid": [
+        "./dist/plaid.d.ts"
+      ],
+      "quickbooks": [
+        "./dist/quickbooks.d.ts"
+      ],
+      "testing": [
+        "./dist/testing.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
   "packageManager": "pnpm@10.3.0",
   "engines": {
     "node": ">=22.18.0"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/joinotto/zuno"
+  },
+  "homepage": "https://github.com/joinotto/zuno#readme",
+  "bugs": {
+    "url": "https://github.com/joinotto/zuno/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "pnpm -r --if-present build",
+    "build": "tsup",
     "changeset": "changeset",
     "check": "pnpm format:check && pnpm public:check && pnpm docs:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm package:check && pnpm release:validate",
     "docs:check": "node scripts/check-docs.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "package:check": "pnpm -r --if-present package:check",
+    "package:check": "publint && attw --pack . --profile esm-only",
+    "prepack": "pnpm build",
     "public:check": "node scripts/check-public-repo.mjs",
-    "release": "pnpm build && node scripts/publish-packages.mjs",
+    "release": "pnpm build && node scripts/publish-package.mjs",
     "release:check": "pnpm check",
     "release:validate": "node scripts/check-release.mjs",
     "test": "vitest run --coverage --configLoader native --no-fsModuleCache",
     "test:watch": "vitest --configLoader native --no-fsModuleCache",
-    "typecheck": "tsc --noEmit --pretty false -p tsconfig.eslint.json",
+    "typecheck": "tsc --pretty false",
     "version-packages": "changeset version"
+  },
+  "dependencies": {
+    "jose": "^6.1.0"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",

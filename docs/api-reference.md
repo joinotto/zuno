@@ -50,7 +50,7 @@ This reference covers the current stable API. Semantic Versioning controls publi
 
 - `redact(value)` copies structured data and removes common credential fields.
 
-## `@ottoai/zuno-oauth`
+## `@ottoai/zuno/oauth`
 
 ### Authorization
 
@@ -70,7 +70,7 @@ This reference covers the current stable API. Semantic Versioning controls publi
 - `TokenManager.refresh(staleAccessToken)` safely forces token refresh.
 - `isExpiring(tokens, now, skew)` checks the access-token refresh window.
 
-## `@ottoai/zuno-testing`
+## `@ottoai/zuno/testing`
 
 ### Deterministic Fetch
 
@@ -92,7 +92,7 @@ This reference covers the current stable API. Semantic Versioning controls publi
 - `assertProviderManifestConforms(manifest)` validates or throws.
 - `providerManifestConformance` contains the standard manifest cases.
 
-## `@ottoai/zuno-quickbooks`
+## `@ottoai/zuno/quickbooks`
 
 - `QuickBooksOAuth` creates authorization URLs and exchanges, refreshes, or revokes tokens.
 - `QuickBooksClient` sends authenticated QuickBooks Online requests.
@@ -106,7 +106,6 @@ This reference covers the current stable API. Semantic Versioning controls publi
 ## QuickBooks Accounting Compatibility
 
 - `QuickBooksAccountingClient` is available from the package root.
-- The `@ottoai/zuno-quickbooks/compatibility` entry point remains available.
 - Account operations list and retrieve accounts.
 - Contact operations list, retrieve, create, and update customers or suppliers.
 - Category operations list and retrieve QuickBooks classes and departments.
@@ -120,7 +119,7 @@ This reference covers the current stable API. Semantic Versioning controls publi
 
 The accounting client is optional. Provider-native applications can use `QuickBooksClient` directly.
 
-## `@ottoai/zuno-plaid`
+## `@ottoai/zuno/plaid`
 
 - `PlaidClient` sends authenticated Plaid requests.
 - `PlaidClient.createLinkToken()` creates a Link token.

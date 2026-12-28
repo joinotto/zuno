@@ -9,11 +9,10 @@
 ## Install a Provider
 
 ```bash
-pnpm add @ottoai/zuno-quickbooks
+pnpm add @ottoai/zuno
 ```
 
-The provider installs its required shared packages. Install core packages directly only when you
-build a provider or custom transport.
+The package contains all providers. Import only the entry points that your application uses.
 
 Use exact versions in production lockfiles. Test provider upgrades before deployment.
 
@@ -37,7 +36,7 @@ Supply a custom Fetch implementation for proxies, tracing, tests, or non-Node ru
 ## Add OAuth Storage
 
 ```ts
-import type { TokenProvider } from '@ottoai/zuno-oauth'
+import type { TokenProvider } from '@ottoai/zuno/oauth'
 
 export class DatabaseTokenProvider implements TokenProvider {
   async clear(): Promise<void> {
@@ -61,7 +60,7 @@ The application owns encryption, tenant isolation, retention, and audit controls
 
 ```ts
 import { createTransport } from '@ottoai/zuno'
-import { createJsonResponse, createFetchQueue } from '@ottoai/zuno-testing'
+import { createJsonResponse, createFetchQueue } from '@ottoai/zuno/testing'
 
 const queue = createFetchQueue([
   createJsonResponse({
@@ -83,7 +82,7 @@ import {
   QuickBooksAccountingClient,
   QuickBooksClient,
   QuickBooksOAuth,
-} from '@ottoai/zuno-quickbooks'
+} from '@ottoai/zuno/quickbooks'
 
 const oauth = new QuickBooksOAuth({
   clientId: process.env.QUICKBOOKS_CLIENT_ID!,
@@ -108,16 +107,10 @@ these controls.
 
 ## Connect to Plaid
 
-Install the alpha provider:
-
-```bash
-pnpm add @ottoai/zuno-plaid@next
-```
-
-Create a server-side client:
+Plaid support is an alpha release. Create a server-side client:
 
 ```ts
-import { PlaidClient } from '@ottoai/zuno-plaid'
+import { PlaidClient } from '@ottoai/zuno/plaid'
 
 const plaid = new PlaidClient({
   clientId: process.env.PLAID_CLIENT_ID!,
