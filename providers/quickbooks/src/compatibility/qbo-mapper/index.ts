@@ -8,7 +8,7 @@ export { mapNativeTransaction } from './native-transaction.js'
 export { mapGeneralLedgerTransactionIdsByAccount, mapReport } from './report.js'
 export { getTransactionReportDiagnostics, mapTransactionReport } from './transaction-report.js'
 
-const accountTypeMap: Record<string, string> = {
+const ACCOUNT_TYPE_MAP: Record<string, string> = {
   'Accounts Payable': 'ACCOUNTS_PAYABLE',
   'Accounts Receivable': 'ACCOUNTS_RECEIVABLE',
   Bank: 'BANK',
@@ -27,7 +27,7 @@ const accountTypeMap: Record<string, string> = {
   'Other Income': 'REVENUE',
 }
 
-const accountClassificationMap: Record<string, string> = {
+const ACCOUNT_CLASSIFICATION_MAP: Record<string, string> = {
   ACCOUNTS_PAYABLE: 'liability',
   ACCOUNTS_RECEIVABLE: 'asset',
   BANK: 'asset',
@@ -41,8 +41,8 @@ const accountClassificationMap: Record<string, string> = {
 }
 
 export function mapAccount(account: Record<string, any>): AccountingAccount {
-  const type = accountTypeMap[account.AccountType] ?? 'OTHER'
-  const classification = accountClassificationMap[type] ?? 'asset'
+  const type = ACCOUNT_TYPE_MAP[account.AccountType] ?? 'OTHER'
+  const classification = ACCOUNT_CLASSIFICATION_MAP[type] ?? 'asset'
 
   return {
     balance: account.CurrentBalance,

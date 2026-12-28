@@ -7,7 +7,7 @@ import { encodeTransactionLegId } from './transaction-id.js'
 import { date } from './values.js'
 
 /** Transaction types that always name a customer in a report. */
-const customerTransactionTypes = new Set([
+const CUSTOMER_TRANSACTION_TYPES = new Set([
   'Credit Memo',
   'Invoice',
   'Payment',
@@ -179,7 +179,7 @@ export function mapTransactionReport(
       creditCardPaymentOrientation?.[1] ??
       reportOrientation?.[1] ??
       (amount < 0 ? splitAccountId : accountId)
-    const customerTransaction = customerTransactionTypes.has(type)
+    const customerTransaction = CUSTOMER_TRANSACTION_TYPES.has(type)
     const shared = {
       contacts: contact?.id
         ? [

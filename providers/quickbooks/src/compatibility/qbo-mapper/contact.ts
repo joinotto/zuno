@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { AccountingAddress, AccountingContact } from '../types.js'
+import type { AccountingAddress, AccountingContact, ContactType } from '../types.js'
 import { date } from './values.js'
 
-export function mapContact(
-  contact: Record<string, any>,
-  type: 'CUSTOMER' | 'SUPPLIER',
-): AccountingContact {
+export function mapContact(contact: Record<string, any>, type: ContactType): AccountingContact {
   return {
     balanceAmount: contact.Balance,
     billingAddress: address(contact.BillAddr),
@@ -33,13 +30,13 @@ export function mapContact(
   } as AccountingContact
 }
 
-export function encodeContactId(type: 'CUSTOMER' | 'SUPPLIER', id: string): string {
+export function encodeContactId(type: ContactType, id: string): string {
   return Buffer.from(JSON.stringify({ type, c_id: id })).toString('base64')
 }
 
 export function decodeContactId(id: string): {
   id: string
-  type?: 'CUSTOMER' | 'SUPPLIER'
+  type?: ContactType
 } {
   try {
     const decoded = JSON.parse(Buffer.from(id, 'base64').toString('utf8'))

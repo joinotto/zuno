@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ValidationError } from '@ottoai/zuno'
+import { POSTING_COLUMNS } from './general-ledger.js'
 import { notFound, previousDate, reportDates, shiftDate } from './helpers.js'
 import { mapGeneralLedgerTransactionIdsByAccount, mapReport } from './qbo-mapper/index.js'
 import type { QuickBooksReader } from './reader.js'
 import type {
+  AccountingMethod,
   AccountingReport,
   GeneralLedgerQueryParams,
   ReportQueryParams,
   ReportSummarizeBy,
 } from './types.js'
-
-// The debit and credit columns give the direction of each ledger row.
-const ledgerColumns = 'txn_type,doc_num,subt_nat_amount,debt_amt,credit_amt'
 
 /** Financial reports. */
 export class ReportOperations {
@@ -56,7 +55,7 @@ export class ReportOperations {
     startGte: string,
     endLt: string,
     groupBy: ReportSummarizeBy,
-    accountingMethod?: 'Accrual' | 'Cash',
+    accountingMethod?: AccountingMethod,
   ): Promise<Record<string, any>> {
     const startDate = startGte.slice(0, 10)
     const endDate = previousDate(endLt)
@@ -88,9 +87,9 @@ export class ReportOperations {
   async listReport(name: string, params: ReportQueryParams): Promise<AccountingReport[]> {
     const dates = reportDates(params, `reports.${name}`)
     const [report, generalLedger] = await Promise.all([
-      this.#reader.report(name, dates, `reports.${name}`),
+      this.#reader.report(name, { ...dates }, `reports.${name}`),
       params.includeTransactionIds && (name === 'ProfitAndLoss' || name === 'CashFlow')
-        ? this.#reader.generalLedger(dates, { columns: ledgerColumns }, 'reports.generalLedger')
+        ? this.#reader.generalLedger(dates, { columns: POSTING_COLUMNS }, 'reports.generalLedger')
         : Promise.resolve(undefined),
     ])
     const transactionIdsByAccount = generalLedger

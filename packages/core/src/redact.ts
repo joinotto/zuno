@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // QuickBooks sends a `SyncToken` that is not a credential, so each token has a name.
-const sensitiveKey =
+const SENSITIVE_KEY =
   /authorization|secret|password|api.?key|^token$|(?:access|refresh|public|link|processor|id|user|audit.?copy|asset.?report|bank.?account).?token/iu
 
 export function redact<T>(value: T): T {
@@ -26,7 +26,7 @@ function redactValue(value: unknown, seen: WeakSet<object>): unknown {
   const redacted = Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
       key,
-      sensitiveKey.test(key) ? '[REDACTED]' : redactValue(item, seen),
+      SENSITIVE_KEY.test(key) ? '[REDACTED]' : redactValue(item, seen),
     ]),
   )
 

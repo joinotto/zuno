@@ -20,13 +20,14 @@ import type {
   TransportRequest,
 } from './types.js'
 
-const requestIdHeaders = ['x-request-id', 'request-id']
-const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS'])
+const DEFAULT_TIMEOUT_MS = 30_000
+const REQUEST_ID_HEADERS = ['x-request-id', 'request-id']
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 export function createTransport(options: TransportOptions): Transport {
   const fetchImplementation = options.fetch ?? globalThis.fetch
   const retryPolicy = createRetryPolicy(options.retry)
-  const timeoutMs = options.timeoutMs ?? 30_000
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
 
   async function request<T>(
     requestOptions: TransportRequest & { response: 'full' },
@@ -36,7 +37,7 @@ export function createTransport(options: TransportOptions): Transport {
     const method = requestOptions.init?.method?.toUpperCase() ?? 'GET'
     const url = createUrl(options.baseUrl, requestOptions.path)
     const canRetry =
-      safeMethods.has(method) ||
+      SAFE_METHODS.has(method) ||
       requestOptions.safe === true ||
       requestOptions.idempotencyKey !== undefined
     const signal = requestOptions.init?.signal ?? undefined
@@ -255,7 +256,7 @@ function createMetadata(
     provider: options.provider,
     rateLimit,
     requestId:
-      [...(options.requestIdHeaders ?? []), ...requestIdHeaders]
+      [...(options.requestIdHeaders ?? []), ...REQUEST_ID_HEADERS]
         .map((name) => response.headers.get(name))
         .find((id) => id !== null) ?? undefined,
     status: response.status,

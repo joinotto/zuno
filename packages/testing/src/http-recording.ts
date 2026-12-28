@@ -3,8 +3,8 @@
 import { redact } from '@ottoai/zuno'
 import type { MaybePromise } from '@ottoai/zuno'
 
-const sensitiveHeader = /authorization|cookie|secret|signature|token|verification|api-?key/iu
-const sensitiveQueryParameters = /(?:code|key|secret|signature|token)$/iu
+const SENSITIVE_HEADER = /authorization|cookie|secret|signature|token|verification|api-?key/iu
+const SENSITIVE_QUERY_PARAMETERS = /(?:code|key|secret|signature|token)$/iu
 
 export interface RecordedHttpRequest {
   body?: unknown
@@ -130,7 +130,7 @@ function recordHeaders(headers: Headers): Record<string, string> {
   return Object.fromEntries(
     [...headers.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
-      .map(([name, value]) => [name, sensitiveHeader.test(name) ? '[REDACTED]' : value]),
+      .map(([name, value]) => [name, SENSITIVE_HEADER.test(name) ? '[REDACTED]' : value]),
   )
 }
 
@@ -138,7 +138,7 @@ function redactUrl(value: string): string {
   const url = new URL(value)
 
   for (const key of url.searchParams.keys()) {
-    if (sensitiveQueryParameters.test(key)) {
+    if (SENSITIVE_QUERY_PARAMETERS.test(key)) {
       url.searchParams.set(key, '[REDACTED]')
     }
   }

@@ -3,7 +3,7 @@
 import { ZunoError } from '@ottoai/zuno'
 import type { RefreshLock, TokenProvider, TokenSet } from './tokens.js'
 
-const defaultExpirySkewMs = 60_000
+const DEFAULT_EXPIRY_SKEW_MS = 60_000
 
 export interface RefreshableTokenSet extends TokenSet {
   refreshToken: string
@@ -33,7 +33,7 @@ export class TokenManager {
 
   constructor(options: TokenManagerOptions) {
     this.#connectionKey = options.connectionKey
-    this.#expirySkewMs = options.expirySkewMs ?? defaultExpirySkewMs
+    this.#expirySkewMs = options.expirySkewMs ?? DEFAULT_EXPIRY_SKEW_MS
     this.#now = options.now ?? (() => new Date())
     this.#provider = options.provider
     this.#refresh = options.refresh
@@ -121,7 +121,7 @@ export function createTokenManager(options: TokenManagerOptions): TokenManager {
 export function isExpiring(
   tokens: TokenSet,
   now: Date,
-  expirySkewMs = defaultExpirySkewMs,
+  expirySkewMs = DEFAULT_EXPIRY_SKEW_MS,
 ): boolean {
   if (tokens.accessTokenExpiresAt === undefined) {
     return false

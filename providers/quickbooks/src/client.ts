@@ -4,8 +4,9 @@ import { AuthenticationError, createTransport, ProviderApiError } from '@ottoai/
 import type { Transport } from '@ottoai/zuno'
 import type { QuickBooksClientOptions, QuickBooksCompanyInfo, QuickBooksRecord } from './types.js'
 
-const productionBaseUrl = 'https://quickbooks.api.intuit.com'
-const sandboxBaseUrl = 'https://sandbox-quickbooks.api.intuit.com'
+const DEFAULT_MINOR_VERSION = '75'
+const PRODUCTION_BASE_URL = 'https://quickbooks.api.intuit.com'
+const SANDBOX_BASE_URL = 'https://sandbox-quickbooks.api.intuit.com'
 
 export class QuickBooksClient {
   readonly #getAccessToken: QuickBooksClientOptions['getAccessToken']
@@ -15,7 +16,7 @@ export class QuickBooksClient {
   constructor(options: QuickBooksClientOptions) {
     this.#options = options
     this.#getAccessToken = options.getAccessToken
-    this.#minorVersion = options.minorVersion ?? '75'
+    this.#minorVersion = options.minorVersion ?? DEFAULT_MINOR_VERSION
   }
 
   get minorVersion(): string {
@@ -92,7 +93,7 @@ export class QuickBooksClient {
 
   #createTransport(accessToken: string): Transport {
     return createTransport({
-      baseUrl: this.#options.environment === 'production' ? productionBaseUrl : sandboxBaseUrl,
+      baseUrl: this.#options.environment === 'production' ? PRODUCTION_BASE_URL : SANDBOX_BASE_URL,
       defaultHeaders: {
         Accept: 'application/json',
         Authorization: `Bearer ${accessToken}`,

@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ProviderApiError } from '@ottoai/zuno'
+import { formatDate } from './helpers.js'
+import type { ReportDates } from './helpers.js'
 
 type Report = Record<string, any>
-type ReadReport = (dates: { end_date?: string; start_date?: string }) => Promise<Report>
+type ReadReport = (dates: ReportDates) => Promise<Report>
 
+// The debit and credit columns give the direction of each ledger row.
+export const POSTING_COLUMNS = 'txn_type,doc_num,subt_nat_amount,debt_amt,credit_amt'
 // QuickBooks cuts a report off near 400,000 cells. The margin covers headings.
-const safeCellCount = 399_000
-const cutOffMessage = /unable to display more data/iu
-const dayMs = 24 * 60 * 60 * 1_000
+const SAFE_CELL_COUNT = 399_000
+const CUT_OFF_MESSAGE = /unable to display more data/iu
+const DAY_MS = 24 * 60 * 60 * 1_000
 
 /**
  * Reads a complete General Ledger report. QuickBooks cannot page a report, so a
  * report that reaches the cell limit is read again as two shorter date ranges.
  */
-export async function readGeneralLedger(
-  read: ReadReport,
-  dates: { end_date?: string; start_date?: string },
-): Promise<Report> {
+export async function readGeneralLedger(read: ReadReport, dates: ReportDates): Promise<Report> {
   const report = await read(dates)
 
   if (!isCutOff(report.Rows?.Row)) {
@@ -31,15 +32,15 @@ export async function readGeneralLedger(
     throw incompleteLedger('The General Ledger exceeds the QuickBooks limit for its date range.')
   }
 
-  const middle = start + Math.floor((end - start) / dayMs / 2) * dayMs
+  const middle = start + Math.floor((end - start) / DAY_MS / 2) * DAY_MS
   // One request at a time keeps the load on QuickBooks low.
   const first = await readGeneralLedger(read, {
-    end_date: formatDate(middle),
-    start_date: formatDate(start),
+    end_date: formatDate(new Date(middle)),
+    start_date: formatDate(new Date(start)),
   })
   const second = await readGeneralLedger(read, {
-    end_date: formatDate(end),
-    start_date: formatDate(middle + dayMs),
+    end_date: formatDate(new Date(end)),
+    start_date: formatDate(new Date(middle + DAY_MS)),
   })
 
   for (const part of [first, second]) {
@@ -62,7 +63,7 @@ function isCutOff(rows: Report[] = []): boolean {
     const columns: Report[] = row.ColData ?? []
     cells += columns.length
 
-    if (cells >= safeCellCount || cutOffMessage.test(String(columns[0]?.value ?? ''))) {
+    if (cells >= SAFE_CELL_COUNT || CUT_OFF_MESSAGE.test(String(columns[0]?.value ?? ''))) {
       return true
     }
 
@@ -85,10 +86,6 @@ function signature(report: Report): string {
 
 function parseDate(value: unknown): number {
   return Date.parse(`${String(value)}T00:00:00Z`)
-}
-
-function formatDate(time: number): string {
-  return new Date(time).toISOString().slice(0, 10)
 }
 
 function incompleteLedger(message: string): ProviderApiError {

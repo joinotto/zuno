@@ -87,23 +87,24 @@ import type {
 } from './types.js'
 import type { PlaidWebhook } from './types/webhooks.js'
 
-const baseUrls: Record<PlaidEnvironment, string> = {
+const BASE_URLS: Record<PlaidEnvironment, string> = {
   development: 'https://development.plaid.com',
   production: 'https://production.plaid.com',
   sandbox: 'https://sandbox.plaid.com',
 }
 
-const defaultPlaidVersion = '2020-09-14'
-const mutationDuringPaginationCode = 'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION'
+const DEFAULT_PAGE_SIZE = 500
+const DEFAULT_PLAID_VERSION = '2020-09-14'
+const MUTATION_DURING_PAGINATION_CODE = 'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION'
 
 export class PlaidClient {
   readonly #transport: Transport
   readonly version: string
 
   constructor(options: PlaidClientOptions) {
-    this.version = options.version ?? defaultPlaidVersion
+    this.version = options.version ?? DEFAULT_PLAID_VERSION
     this.#transport = createTransport({
-      baseUrl: baseUrls[options.environment],
+      baseUrl: BASE_URLS[options.environment],
       defaultHeaders: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -168,7 +169,7 @@ export class PlaidClient {
   }
 
   async getAllTransactions(request: TransactionsGetRequest): Promise<TransactionsGetAllResult> {
-    const count = request.options?.count ?? 500
+    const count = request.options?.count ?? DEFAULT_PAGE_SIZE
     let offset = request.options?.offset ?? 0
     const result: TransactionsGetAllResult = {
       accounts: [],
@@ -251,7 +252,7 @@ export class PlaidClient {
         if (
           restart < maxRestarts &&
           error instanceof PlaidApiError &&
-          error.errorCode === mutationDuringPaginationCode
+          error.errorCode === MUTATION_DURING_PAGINATION_CODE
         ) {
           continue
         }
@@ -291,7 +292,7 @@ export class PlaidClient {
   async getAllInvestmentTransactions(
     request: InvestmentsTransactionsGetRequest,
   ): Promise<InvestmentsTransactionsGetAllResult> {
-    const count = request.options?.count ?? 500
+    const count = request.options?.count ?? DEFAULT_PAGE_SIZE
     let offset = request.options?.offset ?? 0
     const result: InvestmentsTransactionsGetAllResult = {
       accounts: [],
