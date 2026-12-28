@@ -24,6 +24,7 @@ describe('transport', () => {
     )
     const transport = createTransport({
       baseUrl: 'https://example.test/v1/',
+      requestIdHeaders: ['intuit_tid'],
       fetch: fetchImplementation,
       provider: 'test',
     })

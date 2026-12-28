@@ -99,6 +99,7 @@ export class QuickBooksClient {
         'Content-Type': 'application/json',
       },
       provider: 'quickbooks',
+      requestIdHeaders: ['intuit_tid'],
       ...(this.#options.fetch === undefined ? {} : { fetch: this.#options.fetch }),
       ...(this.#options.hooks === undefined ? {} : { hooks: this.#options.hooks }),
       ...(this.#options.retry === undefined ? {} : { retry: this.#options.retry }),

@@ -2,16 +2,13 @@
 
 import type { AccountingReport } from '../types.js'
 import { encodeTransactionLegId } from './transaction-id.js'
+import { date } from './values.js'
 
 type TransactionIdsByAccount = ReadonlyMap<string, string[]>
 
 interface ReportSection {
   item: Record<string, any>
   key: string
-}
-
-function date(value?: string): Date | undefined {
-  return value ? new Date(value) : undefined
 }
 
 function numeric(value?: number | string): number {
