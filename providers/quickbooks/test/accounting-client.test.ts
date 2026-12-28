@@ -280,13 +280,23 @@ describe('QuickBooksAccountingClient', () => {
     const categoryClient = createAccountingClient([], undefined, {}, (request) => {
       const query = new URL(request.url).searchParams.get('query') ?? ''
       return query.includes('FROM Department')
-        ? Response.json({ fault: 'unavailable' }, { status: 503 })
+        ? Response.json({ fault: 'unsupported' }, { status: 400 })
         : undefined
     })
 
     await expect(categoryClient.listCategories()).resolves.toEqual([
       expect.objectContaining({ id: 'class-1' }),
     ])
+
+    for (const status of [401, 429, 503]) {
+      const failing = createAccountingClient([], undefined, {}, (request) => {
+        const query = new URL(request.url).searchParams.get('query') ?? ''
+        return query.includes('FROM Department')
+          ? Response.json({ fault: 'unavailable' }, { status })
+          : undefined
+      })
+      await expect(failing.listCategories()).rejects.toMatchObject({ status })
+    }
 
     const errors: unknown[] = []
     const transactionClient = createAccountingClient(

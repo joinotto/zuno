@@ -199,6 +199,15 @@ export class QuickBooksAccountingClient {
       this.#queryAll('Class', queryParams),
       this.#queryAll('Department', queryParams),
     ])
+    // A plan without classes or departments rejects that query for good, so the
+    // other kind is still returned. A temporary failure must not look like an
+    // empty list.
+    for (const result of results) {
+      if (result.status === 'rejected' && !isPermanentRejection(result.reason)) {
+        throw result.reason
+      }
+    }
+
     const filtered = results
       .flatMap((result, index) =>
         result.status === 'fulfilled'
@@ -590,6 +599,10 @@ export function collectDeletedTransactionIds(
 
   Object.values(record).forEach((item) => collectDeletedTransactionIds(item, result))
   return result
+}
+
+function isPermanentRejection(error: unknown): boolean {
+  return error instanceof ProviderApiError && error.status === 400
 }
 
 function escapeQueryValue(value: string): string {
