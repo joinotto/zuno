@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { decodeProtectedHeader, importJWK, jwtVerify } from 'jose'
+import { safeEqual } from './binary.js'
 import { PlaidWebhookVerificationError } from './errors.js'
 import type { PlaidWebhookVerificationKey, WebhookVerificationKeyGetResponse } from './types.js'
 import type {
@@ -145,14 +146,6 @@ export function isPlaidTransactionsWebhook(
 ): webhook is PlaidTransactionsWebhook {
   return (
     webhook.webhook_type === 'TRANSACTIONS' && TRANSACTIONS_WEBHOOK_CODES.has(webhook.webhook_code)
-  )
-}
-
-function safeEqual(actual: string, expected: string): boolean {
-  const actualBuffer = Buffer.from(actual)
-  const expectedBuffer = Buffer.from(expected)
-  return (
-    actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer)
   )
 }
 
